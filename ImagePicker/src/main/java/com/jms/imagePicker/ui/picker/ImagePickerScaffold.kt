@@ -14,6 +14,8 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -24,13 +26,19 @@ import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
+import com.jms.imagePicker.capture.CaptureOptions
+import com.jms.imagePicker.capture.rememberCameraCapture
 import com.jms.imagePicker.component.ImageCell
 import com.jms.imagePicker.extensions.photoGridDragHandler
 import com.jms.imagePicker.model.Album
 import com.jms.imagePicker.model.MediaContent
 import com.jms.imagePicker.ui.ImagePickerViewModel
 import com.jms.imagePicker.ui.scope.ImagePickerCellScope
+import com.jms.imagePicker.permission.MediaAccess
+import com.jms.imagePicker.permission.rememberMediaAccess
 import com.jms.imagePicker.ui.scope.picker.ImagePickerAlbumScope
+import com.jms.imagePicker.ui.scope.picker.ImagePickerCameraScope
+import com.jms.imagePicker.ui.scope.picker.ImagePickerLimitedAccessScope
 import com.jms.imagePicker.ui.scope.picker.ImagePickerPreviewScope
 import com.jms.imagePicker.ui.state.ImagePickerNavHostState
 import com.jms.imagePicker.ui.state.rememberImagePickerNavHostState
@@ -42,9 +50,20 @@ internal fun ImagePickerScaffold(
     onNavigateToPreview: (Int) -> Unit = {},
     albumTopBar: @Composable ImagePickerAlbumScope.() -> Unit = {},
     previewTopBar: @Composable ImagePickerPreviewScope.() -> Unit = {},
+    limitedAccessContent: @Composable ImagePickerLimitedAccessScope.() -> Unit = {},
+    cameraContent: (@Composable ImagePickerCameraScope.() -> Unit)? = null,
+    captureOptions: CaptureOptions = CaptureOptions(),
+    onCaptureError: (Throwable) -> Unit = {},
     cellContent: @Composable ImagePickerCellScope.() -> Unit
 ) {
     val mediaContents = viewModel.mediaContents.collectAsLazyPagingItems()
+    val mediaAccess = rememberMediaAccess(
+        mediaTypes = viewModel.mediaTypes,
+        onAccessChanged = {
+            viewModel.refresh()
+            mediaContents.refresh()
+        }
+    )
     val selectedImages by viewModel.selectedMediaContents.collectAsState()
     val selectedUris by viewModel.selectedUris.collectAsState()
     val albums by viewModel.albums.collectAsState()
@@ -58,7 +77,32 @@ internal fun ImagePickerScaffold(
                 get() = selectedImages
 
             override fun onDeselect(mediaContent: MediaContent) {
-                viewModel.select(uri = mediaContent.uri, max = state.max)
+                viewModel.select(uri = mediaContent.uri)
+            }
+
+            override fun onMove(from: Int, to: Int) {
+                viewModel.moveSelection(from = from, to = to)
+            }
+        }
+    }
+
+    val cameraCapture = rememberCameraCapture(
+        options = captureOptions,
+        onCaptured = { uri -> if (captureOptions.autoSelect) viewModel.selectCaptured(uri) },
+        onError = onCaptureError,
+    )
+    val cameraScopeImpl = remember(cameraCapture) {
+        object : ImagePickerCameraScope {
+            override fun onCapture() {
+                cameraCapture.capture()
+            }
+        }
+    }
+
+    val limitedAccessScopeImpl = remember(mediaAccess) {
+        object : ImagePickerLimitedAccessScope {
+            override fun onRequestMoreMedia() {
+                mediaAccess.request()
             }
         }
     }
@@ -82,12 +126,16 @@ internal fun ImagePickerScaffold(
     ) {
         albumScopeImpl.albumTopBar()
         previewScopeImpl.previewTopBar()
+        if (mediaAccess.access == MediaAccess.Limited) {
+            limitedAccessScopeImpl.limitedAccessContent()
+        }
 
         ImagePickerContent(
             mediaContents = mediaContents,
             selectedUris = currentSelectedUris,
+            headerContent = cameraContent?.let { content -> { cameraScopeImpl.content() } },
             onDragStart = {
-                viewModel.startDrag(uri = it, max = state.max)
+                viewModel.startDrag(uri = it)
             },
             onDrag = { start, end, items ->
                 if (start != null && end != null) {
@@ -95,7 +143,6 @@ internal fun ImagePickerScaffold(
                         start = start,
                         end = end,
                         mediaContents = items,
-                        max = state.max
                     )
                 }
             },
@@ -109,7 +156,7 @@ internal fun ImagePickerScaffold(
                             get() = it
 
                         override fun onSelect() {
-                            viewModel.select(uri = it.uri, max = state.max)
+                            viewModel.select(uri = it.uri)
                         }
 
                         override fun onNavigateToPreviewScreen(mediaContent: MediaContent) {
@@ -136,9 +183,21 @@ internal fun ImagePickerContent(
     onDragStart: (Uri) -> Unit,
     onDrag: (start: Int?, end: Int?, List<MediaContent>) -> Unit,
     onDragEnd: () -> Unit = {},
+    headerContent: (@Composable () -> Unit)? = null,
     cellContent: @Composable (MediaContent) -> Unit
 ) {
+    // Cells before the media (the camera cell): grid indexes are shifted by this much.
+    // Read through State: the drag handler's pointerInput is created once and outlives recompositions.
+    val headerCount by rememberUpdatedState(if (headerContent != null) 1 else 0)
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    val currentOnDrag by rememberUpdatedState(onDrag)
+    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
     val gridState = rememberLazyGridState()
+
+    // While a drag selects cells the grid must not scroll by itself: its scrolling would take
+    // the vertical movement and cancel the drag. Auto-scroll near the edges still scrolls it,
+    // since userScrollEnabled only turns off scrolling by touch.
+    var dragSelecting by remember { mutableStateOf(false) }
     val autoScrollThreshold = with(LocalDensity.current) { 15.dp.toPx() }
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val width = remember { screenWidthDp / 3 }
@@ -152,21 +211,36 @@ internal fun ImagePickerContent(
                 lazyGridState = gridState,
                 haptics = LocalHapticFeedback.current,
                 autoScrollThreshold = autoScrollThreshold,
-                onDragStart = onDragStart,
+                onDragStart = {
+                    dragSelecting = true
+                    currentOnDragStart(it)
+                },
                 onDrag = { start, end ->
-                    onDrag(
-                        start,
-                        end,
+                    currentOnDrag(
+                        start?.minus(headerCount),
+                        end?.minus(headerCount),
                         mediaContents.itemSnapshotList.items
                     )
                 },
-                onDragEnd = onDragEnd
+                onDragEnd = {
+                    dragSelecting = false
+                    currentOnDragEnd()
+                }
             ),
         state = gridState,
+        userScrollEnabled = !dragSelecting,
         columns = GridCells.Fixed(3),
         verticalArrangement = Arrangement.spacedBy(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
+        if (headerContent != null) {
+            item(key = CAMERA_CELL_KEY, contentType = CAMERA_CELL_KEY) {
+                Box(modifier = Modifier.aspectRatio(1f)) {
+                    headerContent()
+                }
+            }
+        }
+
         items(
             count = mediaContents.itemCount,
             key = mediaContents.itemKey { it.uri }
@@ -190,3 +264,5 @@ internal fun ImagePickerContent(
         }
     }
 }
+
+private const val CAMERA_CELL_KEY = "image_picker_camera_cell"

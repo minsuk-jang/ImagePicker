@@ -31,6 +31,11 @@ It uses a declarative DSL structure to define screens within a navigation graph,
 - **Full preview screen** — Swipeable full-screen preview for selected images
 - **Pagination** — Smooth loading of large galleries via Paging 3
 - **Album filtering** — Dynamic album-based grouping and switching
+- **Restorable selection** — Open the picker with an earlier selection; it survives rotation and process death
+- **Reorderable selection** — Change the selection order from your preview bar
+- **Selection limit feedback** — Get a callback when the user tries to select more than `max`
+- **Camera cell** — Take a photo from the grid; it is saved to the gallery and selected
+- **Android 14 partial access** — A slot shown while the user granted access to some photos only
 
 ---
 
@@ -68,6 +73,18 @@ Add the appropriate permissions to your `AndroidManifest.xml` based on the targe
 
 > You should request these permissions at runtime before launching `ImagePickerNavHost`.
 
+### Android 14+: partial access (optional)
+
+On Android 14, users can grant access to **selected photos only**. To support it, declare:
+
+```xml
+<uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+```
+
+and request it together with `READ_MEDIA_IMAGES`. Open the picker when either is granted:
+with partial access the picker shows only the photos the user chose, and displays your
+[`limitedAccessContent`](#limitedaccesscontent--imagepickerlimitedaccessscope) slot so they can choose more.
+
 ---
 
 ## Concept
@@ -90,7 +107,9 @@ Each UI slot receives a dedicated scope that exposes only the data and actions r
 | Slot            | Scope                       | Responsibility                              |
 |-----------------|-----------------------------|---------------------------------------------|
 | `albumTopBar`   | `ImagePickerAlbumScope`     | Album list and selection                    |
-| `previewTopBar` | `ImagePickerPreviewScope`   | Selected media preview and deselection      |
+| `previewTopBar` | `ImagePickerPreviewScope`   | Selected media preview, deselection, reordering |
+| `limitedAccessContent` | `ImagePickerLimitedAccessScope` | Shown only with partial access (Android 14+) |
+| `cameraContent` | `ImagePickerCameraScope` | Optional first grid cell that takes a photo |
 | `cellContent`   | `ImagePickerCellScope`      | Image cell UI and navigation to preview     |
 | `PreviewScreen` | `PreviewScreenScope`        | Full-screen preview actions                 |
 
@@ -195,6 +214,7 @@ Renders selected media in a preview bar. The scope provides:
 |----------------------------------------------|----------------------------------|
 | `selectedMediaContents: List<MediaContent>`  | Currently selected media         |
 | `onDeselect(mediaContent: MediaContent)`     | Deselect the given item          |
+| `onMove(from: Int, to: Int)`                 | Move a selected item to another position in the selection order (indexes into `selectedMediaContents`) |
 
 ```kotlin
 previewTopBar = {
@@ -209,6 +229,70 @@ previewTopBar = {
     }
 }
 ```
+
+---
+
+### `limitedAccessContent` — `ImagePickerLimitedAccessScope`
+
+Shown between the preview bar and the grid **only** while the user has granted access to some photos
+only (Android 14+, see [Permissions](#android-14-partial-access-optional)). Nothing is shown otherwise.
+
+| Function               | Description                                                                 |
+|------------------------|-----------------------------------------------------------------------------|
+| `onRequestMoreMedia()` | Shows the system dialog to choose more photos or allow all. The grid, albums and selection update afterwards. |
+
+```kotlin
+limitedAccessContent = {
+    Row(Modifier.fillMaxWidth().padding(12.dp)) {
+        Text("Only some of your photos are shown.", Modifier.weight(1f))
+        Text("Manage", Modifier.clickable { onRequestMoreMedia() })
+    }
+}
+```
+
+---
+
+### `cameraContent` — `ImagePickerCameraScope`
+
+Optional. When set, it is shown as the **first cell of the grid**. Call `onCapture()` to open the
+device's camera app. The photo is saved to the gallery, appears at the top of the grid and,
+by default, is selected.
+
+| Function      | Description                     |
+|---------------|---------------------------------|
+| `onCapture()` | Opens the camera app            |
+
+Related parameters of `ImagePickerScreen`:
+
+| Parameter        | Description                                                                 |
+|------------------|-----------------------------------------------------------------------------|
+| `captureOptions` | `CaptureOptions(autoSelect = true, relativePath = "DCIM/Camera")`: whether to select the photo, and the folder it is saved in |
+| `onCaptureError` | Called when no photo could be taken or saved (no camera app, permission denied, ...) |
+
+```kotlin
+ImagePickerScreen(
+    cameraContent = {
+        Box(
+            modifier = Modifier.fillMaxSize().clickable { onCapture() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.Add, contentDescription = "Take photo")
+        }
+    },
+    captureOptions = CaptureOptions(relativePath = "Pictures/MyApp"),
+    onCaptureError = { /* show a message */ },
+    cellContent = { ... }
+)
+```
+
+**Permissions**
+- None on Android 10+.
+- If your app declares `android.permission.CAMERA` (e.g. for its own camera screen), Android refuses
+  the camera app until it is granted; the picker requests it when the user taps the camera cell.
+- Android 9 and below: declare `WRITE_EXTERNAL_STORAGE` (`android:maxSdkVersion="28"`) to save to the
+  gallery; the picker requests it when needed.
+
+If the selection is already full, the photo is saved but not selected, and `onMaxSelectionExceeded` is called.
 
 ---
 
@@ -269,12 +353,16 @@ Renders the full-screen swipeable preview. The scope provides:
 | Parameter | Description                                           |
 |-----------|-------------------------------------------------------|
 | `max`     | Maximum number of media items that can be selected    |
+| `initialSelection` | Uris to show as already selected, e.g. an earlier result. Missing items are dropped; only the first `max` are kept. |
 
 ### Properties
 
 | Property                 | Type                  | Description                                |
 |--------------------------|-----------------------|--------------------------------------------|
 | `selectedMediaContents`  | `List<MediaContent>`  | Currently selected media items             |
+| `selectedUris`           | `List<Uri>`           | Uris of the selected items, in order. Pass them back as `initialSelection` |
+
+The selection is saved with `rememberSaveable`, so it survives configuration changes and process death.
 
 ```kotlin
 val state = rememberImagePickerNavHostState(max = 10)
@@ -284,4 +372,30 @@ ImagePickerNavHost(state = state) { ... }
 
 // Read results
 val selected = state.selectedMediaContents
+```
+
+```kotlin
+// Re-open the picker with the previous result
+val state = rememberImagePickerNavHostState(
+    max = 10,
+    initialSelection = previouslySelectedUris,
+)
+```
+
+---
+
+## ImagePickerNavHost
+
+| Parameter                | Description                                                                 |
+|--------------------------|-----------------------------------------------------------------------------|
+| `state`                  | The `ImagePickerNavHostState`                                               |
+| `onMaxSelectionExceeded` | Called when the user tries to select more than `max` items. Once per gesture during a drag selection. |
+
+```kotlin
+ImagePickerNavHost(
+    state = state,
+    onMaxSelectionExceeded = {
+        Toast.makeText(context, "You can select up to ${state.max} items", Toast.LENGTH_SHORT).show()
+    }
+) { ... }
 ```

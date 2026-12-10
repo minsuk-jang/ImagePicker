@@ -3,7 +3,6 @@ package com.jms.imagePicker.manager
 import android.content.ContentResolver
 import android.database.ContentObserver
 import android.database.Cursor
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
@@ -11,17 +10,24 @@ import com.jms.imagePicker.extensions.getColumnString
 import com.jms.imagePicker.model.Album
 import com.jms.imagePicker.model.MediaSeekKey
 
-internal abstract class MediaContentManager {
-    protected val baseSelectionClause = "${MediaStore.Images.Media.MIME_TYPE} != ?"
-    protected val baseSelectionArgs = arrayListOf("image/gif")
+internal abstract class MediaContentManager(
+    val query: MediaQuery,
+) {
+    protected val baseSelectionClause: String get() = query.selection
+    protected val baseSelectionArgs: List<String> get() = query.selectionArgs
 
     protected abstract val contentResolver: ContentResolver
 
-    fun registerObserver(uri: Uri, onChange: () -> Unit): ContentObserver {
+    /**
+     * Observes every collection of [query] and calls [onChange] when any of them changes.
+     */
+    fun registerObserver(onChange: () -> Unit): ContentObserver {
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) = onChange()
         }
-        contentResolver.registerContentObserver(uri, true, observer)
+        query.observedUris.forEach {
+            contentResolver.registerContentObserver(it, true, observer)
+        }
         return observer
     }
 
@@ -29,14 +35,14 @@ internal abstract class MediaContentManager {
         contentResolver.unregisterContentObserver(observer)
     }
 
-    fun getAlbums(uri: Uri): List<Album> {
+    fun getAlbums(): List<Album> {
         val projection = arrayOf(
             MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,
             MediaStore.MediaColumns.BUCKET_ID
         )
         val map = mutableMapOf<Pair<String, String>, Int>()
 
-        getAlbumCursor(uri = uri, projection = projection)?.use { cursor ->
+        getAlbumCursor(projection = projection)?.use { cursor ->
             while (cursor.moveToNext()) {
                 val id = cursor.getColumnString(index = MediaStore.MediaColumns.BUCKET_ID)
                 val title = cursor.getColumnString(
@@ -61,14 +67,13 @@ internal abstract class MediaContentManager {
     }
 
     abstract fun getCursor(
-        uri: Uri,
         projection: Array<String>,
         albumId: String?,
         seekKey: MediaSeekKey?,
         limit: Int,
     ): Cursor?
 
-    abstract fun getAlbumCursor(uri: Uri, projection: Array<String>): Cursor?
+    abstract fun getAlbumCursor(projection: Array<String>): Cursor?
 
-    abstract fun getCursorByIds(uri: Uri, projection: Array<String>, ids: List<Long>): Cursor?
+    abstract fun getCursorByIds(projection: Array<String>, ids: List<Long>): Cursor?
 }

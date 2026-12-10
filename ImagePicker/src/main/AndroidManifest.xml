@@ -9,5 +9,21 @@
         android:name="android.permission.READ_MEDIA_IMAGES"
         android:minSdkVersion="33" />
 
+    <application>
+        <!--
+            The camera app writes photos taken from the picker to a cache file through it.
+            Its own class and an applicationId-based authority keep it from clashing with the
+            app's FileProvider or with other apps that use this library.
+        -->
+        <provider
+            android:name="com.jms.imagePicker.capture.ImagePickerFileProvider"
+            android:authorities="${applicationId}.imagepicker.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/imagepicker_file_paths" />
+        </provider>
+    </application>
 
 </manifest>

@@ -1,5 +1,6 @@
 package com.jms.imagePicker.ui.preview
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -8,6 +9,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +37,7 @@ internal fun PreviewScaffold(
     content: @Composable PreviewScreenScope.() -> Unit = {}
 ) {
     val mediaContents = viewModel.mediaContents.collectAsLazyPagingItems()
+    val selectedUris by viewModel.selectedUris.collectAsState()
 
     BackHandler {
         onBack()
@@ -55,6 +59,7 @@ internal fun PreviewScaffold(
 
         PreviewContent(
             mediaContents = mediaContents,
+            selectedUris = selectedUris,
             initializeFirstVisibleItemIndex = initializeFirstVisibleItemIndex,
         ) {
             val impl: PreviewScreenScope = remember(viewModel, state, it) {
@@ -67,7 +72,7 @@ internal fun PreviewScaffold(
                     }
 
                     override fun onToggleSelection(mediaContent: MediaContent) {
-                        viewModel.select(uri = mediaContent.uri, max = state.max)
+                        viewModel.select(uri = mediaContent.uri)
                     }
                 }
             }
@@ -81,6 +86,7 @@ internal fun PreviewScaffold(
 @Composable
 private fun PreviewContent(
     mediaContents: LazyPagingItems<MediaContent>,
+    selectedUris: List<Uri>,
     initializeFirstVisibleItemIndex: Int = 0,
     content: @Composable (MediaContent) -> Unit = {}
 ) {
@@ -113,7 +119,8 @@ private fun PreviewContent(
     }
 
 
+    // Paging items carry no selection: add it, as the grid does, so the slot sees `selected`.
     mediaContents[listState.currentPage]?.let {
-        content(it)
+        content(it.copy(selectedOrder = selectedUris.indexOf(it.uri)))
     }
 }

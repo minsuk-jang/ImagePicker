@@ -14,6 +14,7 @@ data class MediaContent(
     val mimeType: String,
     val album: String?,
     val albumId: String?,
+    val mediaType: MediaType = MediaType.Image,
     val selectedOrder: Int = Constants.NO_ORDER,
 ) {
     val selected: Boolean get() = selectedOrder != Constants.NO_ORDER
