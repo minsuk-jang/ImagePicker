@@ -6,6 +6,8 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -16,10 +18,12 @@ import androidx.navigation.compose.rememberNavController
 import com.jms.imagePicker.data.LocalMediaContentsDataSource
 import com.jms.imagePicker.manager.API21MediaContentManager
 import com.jms.imagePicker.manager.API29MediaContentManager
+import com.jms.imagePicker.manager.MediaQuery
 import com.jms.imagePicker.ui.scope.ImagePickerGraphBuilder
 import com.jms.imagePicker.ui.state.ImagePickerNavHostState
 import com.jms.imagePicker.ui.state.rememberImagePickerNavHostState
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 internal object Route {
     const val GRAPH = "graph_image_picker"
@@ -29,27 +33,53 @@ internal object Route {
     fun preview(index: Int) = "route_preview?$index"
 }
 
+/**
+ * Hosts the picker's screens, declared in [builder].
+ *
+ * @param state Holds the configuration and the selection result.
+ * @param onMaxSelectionExceeded Called when the user tries to select more than
+ * [ImagePickerNavHostState.max] items, for example to show a message.
+ * During a drag selection it is called once per gesture.
+ * @param builder Declares the screens: `ImagePickerScreen` and optionally `PreviewScreen`.
+ */
 @Composable
 fun ImagePickerNavHost(
     state: ImagePickerNavHostState = rememberImagePickerNavHostState(),
+    onMaxSelectionExceeded: () -> Unit = {},
     builder: ImagePickerGraphBuilder.() -> Unit
 ) {
     val context = LocalContext.current
     val navController = rememberNavController()
     val viewModel: ImagePickerViewModel = viewModel {
+        val query = MediaQuery()
         ImagePickerViewModel(
             localMediaContentsDataSource = LocalMediaContentsDataSource(
                 contentManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    API29MediaContentManager(context = context.applicationContext)
+                    API29MediaContentManager(context = context.applicationContext, query = query)
                 } else
-                    API21MediaContentManager(context = context.applicationContext)
-            )
+                    API21MediaContentManager(context = context.applicationContext, query = query)
+            ),
+            max = state.max,
+            initialSelection = state.selectedUris,
         )
     }
+    val currentOnMaxSelectionExceeded by rememberUpdatedState(onMaxSelectionExceeded)
 
     LaunchedEffect(viewModel) {
-        viewModel.selectedMediaContents.collectLatest {
-            state.updateMediaContents(mediaContents = it)
+        launch {
+            viewModel.selectedUris.collect {
+                state.updateSelectedUris(uris = it)
+            }
+        }
+        launch {
+            viewModel.selectedMediaContents.collectLatest {
+                state.updateMediaContents(mediaContents = it)
+            }
+        }
+        launch {
+            viewModel.maxSelectionExceeded.collect {
+                currentOnMaxSelectionExceeded()
+            }
         }
     }
 

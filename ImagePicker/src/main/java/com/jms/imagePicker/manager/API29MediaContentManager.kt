@@ -3,7 +3,6 @@ package com.jms.imagePicker.manager
 import android.content.ContentResolver
 import android.content.Context
 import android.database.Cursor
-import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import androidx.annotation.RequiresApi
@@ -13,12 +12,12 @@ import com.jms.imagePicker.model.MediaSeekKey
 
 @RequiresApi(Build.VERSION_CODES.R)
 internal class API29MediaContentManager(
-    private val context: Context
-) : MediaContentManager() {
+    private val context: Context,
+    query: MediaQuery,
+) : MediaContentManager(query) {
     override val contentResolver: ContentResolver get() = context.contentResolver
 
     override fun getCursor(
-        uri: Uri,
         projection: Array<String>,
         albumId: String?,
         seekKey: MediaSeekKey?,
@@ -49,22 +48,22 @@ internal class API29MediaContentManager(
             ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS to selectionArgs
         )
 
-        return context.contentResolver.query(uri, projection, selectionBundle, null)
+        return context.contentResolver.query(MediaQuery.collectionUri, projection, selectionBundle, null)
     }
 
-    override fun getAlbumCursor(uri: Uri, projection: Array<String>): Cursor? {
+    override fun getAlbumCursor(projection: Array<String>): Cursor? {
         val selectionBundle = bundleOf(
             ContentResolver.QUERY_ARG_SQL_SELECTION to baseSelectionClause,
             ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS to baseSelectionArgs.toTypedArray()
         )
-        return context.contentResolver.query(uri, projection, selectionBundle, null)
+        return context.contentResolver.query(MediaQuery.collectionUri, projection, selectionBundle, null)
     }
 
-    override fun getCursorByIds(uri: Uri, projection: Array<String>, ids: List<Long>): Cursor? {
+    override fun getCursorByIds(projection: Array<String>, ids: List<Long>): Cursor? {
         if (ids.isEmpty()) return null
         val placeholders = ids.joinToString(",") { "?" }
         val selection = "$baseSelectionClause AND ${MediaStore.MediaColumns._ID} IN ($placeholders)"
         val selectionArgs = (baseSelectionArgs + ids.map { it.toString() }).toTypedArray()
-        return context.contentResolver.query(uri, projection, selection, selectionArgs, null)
+        return context.contentResolver.query(MediaQuery.collectionUri, projection, selection, selectionArgs, null)
     }
 }

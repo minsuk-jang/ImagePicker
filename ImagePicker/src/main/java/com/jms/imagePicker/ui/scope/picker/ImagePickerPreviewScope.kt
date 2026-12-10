@@ -13,4 +13,11 @@ interface ImagePickerPreviewScope {
      * Deselect media content
      */
     fun onDeselect(mediaContent: MediaContent)
+
+    /**
+     * Changes the selection order: moves the item at [from] to [to].
+     * Both are indexes into [selectedMediaContents]. Each item's `selectedOrder` follows.
+     * Out-of-range indexes are ignored.
+     */
+    fun onMove(from: Int, to: Int)
 }

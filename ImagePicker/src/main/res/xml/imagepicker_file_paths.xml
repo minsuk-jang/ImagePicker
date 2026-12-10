@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Photos being taken, until they are copied into the gallery -->
+    <cache-path
+        name="imagepicker_capture"
+        path="imagepicker_capture/" />
+</paths>

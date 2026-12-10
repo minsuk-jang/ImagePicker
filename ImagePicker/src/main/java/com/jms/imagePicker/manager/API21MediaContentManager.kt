@@ -3,17 +3,16 @@ package com.jms.imagePicker.manager
 import android.content.ContentResolver
 import android.content.Context
 import android.database.Cursor
-import android.net.Uri
 import android.provider.MediaStore
 import com.jms.imagePicker.model.MediaSeekKey
 
 internal class API21MediaContentManager(
-    private val context: Context
-) : MediaContentManager() {
+    private val context: Context,
+    query: MediaQuery,
+) : MediaContentManager(query) {
     override val contentResolver: ContentResolver get() = context.contentResolver
 
     override fun getCursor(
-        uri: Uri,
         projection: Array<String>,
         albumId: String?,
         seekKey: MediaSeekKey?,
@@ -36,7 +35,7 @@ internal class API21MediaContentManager(
         }.toTypedArray()
 
         return context.contentResolver.query(
-            uri,
+            MediaQuery.collectionUri,
             projection,
             selectionClause,
             selectionArgs,
@@ -44,9 +43,9 @@ internal class API21MediaContentManager(
         )
     }
 
-    override fun getAlbumCursor(uri: Uri, projection: Array<String>): Cursor? {
+    override fun getAlbumCursor(projection: Array<String>): Cursor? {
         return context.contentResolver.query(
-            uri,
+            MediaQuery.collectionUri,
             projection,
             baseSelectionClause,
             baseSelectionArgs.toTypedArray(),
@@ -54,11 +53,11 @@ internal class API21MediaContentManager(
         )
     }
 
-    override fun getCursorByIds(uri: Uri, projection: Array<String>, ids: List<Long>): Cursor? {
+    override fun getCursorByIds(projection: Array<String>, ids: List<Long>): Cursor? {
         if (ids.isEmpty()) return null
         val placeholders = ids.joinToString(",") { "?" }
         val selection = "$baseSelectionClause AND ${MediaStore.MediaColumns._ID} IN ($placeholders)"
         val selectionArgs = (baseSelectionArgs + ids.map { it.toString() }).toTypedArray()
-        return context.contentResolver.query(uri, projection, selection, selectionArgs, null)
+        return context.contentResolver.query(MediaQuery.collectionUri, projection, selection, selectionArgs, null)
     }
 }

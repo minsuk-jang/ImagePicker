@@ -1,9 +1,9 @@
 package com.jms.imagePicker.data
 
-import android.provider.MediaStore
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
-import com.jms.imagePicker.extensions.toImage
+import com.jms.imagePicker.extensions.MEDIA_PROJECTION
+import com.jms.imagePicker.extensions.toMediaContent
 import com.jms.imagePicker.manager.MediaContentManager
 import com.jms.imagePicker.model.MediaContent
 import com.jms.imagePicker.model.MediaSeekKey
@@ -18,8 +18,8 @@ internal class ImagePickerPagingDataSource(
         const val DEFAULT_PAGE_LIMIT = 30
     }
 
-    private val uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-    private val observer = contentManager.registerObserver(uri = uri) { invalidate() }
+    private val observer = contentManager.registerObserver { invalidate() }
+    private val seenIds = SeenKeys<Long>()
 
     init {
         registerInvalidatedCallback { contentManager.unregisterObserver(observer) }
@@ -32,30 +32,22 @@ internal class ImagePickerPagingDataSource(
             val limit = params.loadSize
 
             contentManager.getCursor(
-                uri = uri,
                 seekKey = params.key,
                 albumId = albumId,
                 limit = limit,
-                projection = arrayOf(
-                    MediaStore.MediaColumns._ID,
-                    MediaStore.MediaColumns.TITLE,
-                    MediaStore.MediaColumns.DATE_MODIFIED,
-                    MediaStore.MediaColumns.DATA,
-                    MediaStore.MediaColumns.MIME_TYPE,
-                    MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,
-                    MediaStore.MediaColumns.BUCKET_ID
-                )
+                projection = MEDIA_PROJECTION
             )?.use { cursor ->
                 val list = buildList {
-                    while (cursor.moveToNext()) add(cursor.toImage())
+                    while (cursor.moveToNext()) add(cursor.toMediaContent())
                 }
 
+                // The next page continues after the last row read, whether or not it is shown.
                 val nextKey = if (list.size == limit) {
                     list.lastOrNull()?.let { MediaSeekKey(dateModified = it.dateAt, id = it.id) }
                 } else null
 
                 LoadResult.Page(
-                    data = list,
+                    data = seenIds.filterNew(list) { it.id },
                     prevKey = null,
                     nextKey = nextKey
                 )
