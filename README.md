@@ -1,10 +1,10 @@
 <h1 align = "center">ImagePicker</h1>
 
 <p align = "center">
-<img src = "https://github.com/user-attachments/assets/3dc78705-e90d-42e4-859c-79e9b28ff8b9" width="200"/>
-<img src = "https://github.com/user-attachments/assets/2d6daad9-a499-443a-b7c7-282ad2c69177" width="200"/>
-<img src = "https://github.com/user-attachments/assets/9531c4a4-9603-47b7-a716-d74aecf75c8f" width="200"/>
-<img src = "https://github.com/user-attachments/assets/64724a9e-669a-4e8a-9bc7-773c440bc755" width="200"/>
+<img src = "docs/gifs/select.gif" width="200" alt="Tap to select, in order"/>
+<img src = "docs/gifs/drag.gif" width="200" alt="Long-press and drag to select many"/>
+<img src = "docs/gifs/preview.gif" width="200" alt="Preview with pinch to zoom"/>
+<img src = "docs/gifs/edit.gif" width="200" alt="Crop, zoom and move in the editor"/>
 </p>
 
 <div align = "center">
@@ -170,9 +170,9 @@ val selected = state.selectedMediaContents
 ```
 
 <p>
-<img src = "https://github.com/user-attachments/assets/2d6daad9-a499-443a-b7c7-282ad2c69177" width="250"/>
-<img src = "https://github.com/user-attachments/assets/dcf74aef-64ac-4552-a005-5f63721c65e7" width="250"/>
-<img src = "https://github.com/user-attachments/assets/34a1a634-32b8-42e1-b519-134118118f6f" width="250"/>
+<img src = "docs/gifs/album.gif" width="250" alt="Switch albums"/>
+<img src = "docs/gifs/reorder.gif" width="250" alt="Reorder and remove in the preview bar"/>
+<img src = "docs/gifs/dates.gif" width="250" alt="Sticky date headers and videos"/>
 </p>
 
 ---
