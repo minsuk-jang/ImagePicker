@@ -32,6 +32,7 @@ import com.jms.imagePicker.capture.CaptureOptions
 import com.jms.imagePicker.capture.rememberCameraCapture
 import com.jms.imagePicker.image.MediaThumbnail
 import com.jms.imagePicker.extensions.photoGridDragHandler
+import com.jms.imagePicker.edit.MediaEdit
 import com.jms.imagePicker.model.Album
 import com.jms.imagePicker.model.GridConfig
 import com.jms.imagePicker.model.MediaContent
@@ -53,6 +54,7 @@ internal fun ImagePickerScaffold(
     state: ImagePickerNavHostState = rememberImagePickerNavHostState(),
     viewModel: ImagePickerViewModel,
     onNavigateToPreview: (Int) -> Unit = {},
+    onNavigateToEdit: (MediaContent) -> Unit = {},
     albumTopBar: @Composable ImagePickerAlbumScope.() -> Unit = {},
     previewTopBar: @Composable ImagePickerPreviewScope.() -> Unit = {},
     limitedAccessContent: @Composable ImagePickerLimitedAccessScope.() -> Unit = {},
@@ -77,6 +79,7 @@ internal fun ImagePickerScaffold(
     )
     val selectedImages by viewModel.selectedMediaContents.collectAsState()
     val selectedUris by viewModel.selectedUris.collectAsState()
+    val edits = viewModel.edits.collectAsState()
     val albums by viewModel.albums.collectAsState()
     val selectedAlbum by viewModel.selectedAlbum.collectAsState()
 
@@ -93,6 +96,10 @@ internal fun ImagePickerScaffold(
 
             override fun onMove(from: Int, to: Int) {
                 viewModel.moveSelection(from = from, to = to)
+            }
+
+            override fun onNavigateToEditScreen(mediaContent: MediaContent) {
+                onNavigateToEdit(mediaContent)
             }
         }
     }
@@ -146,6 +153,7 @@ internal fun ImagePickerScaffold(
             gridConfig = gridConfig,
             dateHeaderContent = dateHeaderContent,
             selectedUris = currentSelectedUris,
+            edits = edits,
             headerContent = cameraContent?.let { content -> { cameraScopeImpl.content() } },
             thumbnailContent = thumbnailContent,
             onDragStart = {
@@ -196,6 +204,7 @@ internal fun ImagePickerContent(
     modifier: Modifier = Modifier,
     gridItems: LazyPagingItems<GridItem>,
     selectedUris: State<List<Uri>>,
+    edits: State<Map<Uri, MediaEdit>>,
     onDragStart: (Uri) -> Unit,
     onDrag: (start: Uri, end: Uri, List<MediaContent>) -> Unit,
     onDragEnd: () -> Unit = {},
@@ -265,7 +274,7 @@ internal fun ImagePickerContent(
                 contentType = { MEDIA_CONTENT_TYPE },
             ) { index ->
                 (gridItems[index] as? GridItem.Media)?.let {
-                    MediaCell(it.content, selectedUris, cellSize, thumbnailContent, cellContent)
+                    MediaCell(it.content, selectedUris, edits, cellSize, thumbnailContent, cellContent)
                 }
             }
             return@LazyVerticalGrid
@@ -294,7 +303,7 @@ internal fun ImagePickerContent(
 
                 is GridItem.Media -> item(key = item.key, contentType = MEDIA_CONTENT_TYPE) {
                     val content = (gridItems[index] as? GridItem.Media)?.content ?: item.content
-                    MediaCell(content, selectedUris, cellSize, thumbnailContent, cellContent)
+                    MediaCell(content, selectedUris, edits, cellSize, thumbnailContent, cellContent)
                 }
 
                 null -> Unit
@@ -307,12 +316,13 @@ internal fun ImagePickerContent(
 private fun MediaCell(
     rawContent: MediaContent,
     selectedUris: State<List<Uri>>,
+    edits: State<Map<Uri, MediaEdit>>,
     cellSize: Dp,
     thumbnailContent: (@Composable (MediaContent) -> Unit)?,
     cellContent: @Composable (MediaContent) -> Unit,
 ) {
     val order = selectedUris.value.indexOf(rawContent.uri)
-    val mediaContent = rawContent.copy(selectedOrder = order)
+    val mediaContent = rawContent.copy(selectedOrder = order, edit = edits.value[rawContent.uri])
     Box(
         modifier = Modifier.aspectRatio(1f)
     ) {

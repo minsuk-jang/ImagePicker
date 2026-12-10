@@ -19,4 +19,7 @@ interface PreviewScreenScope {
      * @param mediaContent: MediaContent
      */
     fun onToggleSelection(mediaContent: MediaContent)
+
+    /** Opens `EditScreen` for [mediaContent]. Declare `EditScreen` in the graph to use it. */
+    fun onNavigateToEditScreen(mediaContent: MediaContent)
 }

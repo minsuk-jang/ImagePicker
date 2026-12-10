@@ -10,6 +10,9 @@ import com.jms.imagePicker.ui.Route
 import com.jms.imagePicker.ui.picker.ImagePickerScaffold
 import com.jms.imagePicker.ui.preview.PreviewScaffold
 import com.jms.imagePicker.capture.CaptureOptions
+import android.net.Uri
+import com.jms.imagePicker.edit.AspectRatio
+import com.jms.imagePicker.ui.edit.EditScaffold
 import com.jms.imagePicker.model.GridConfig
 import com.jms.imagePicker.model.MediaContent
 import com.jms.imagePicker.model.MediaDate
@@ -82,7 +85,8 @@ fun ImagePickerGraphBuilder.ImagePickerScreen(
                         saveState = true
                     }
                 }
-            }
+            },
+            onNavigateToEdit = { navController.navigate(Route.edit(it.uri)) { launchSingleTop = true } },
         )
     }
 }
@@ -118,8 +122,43 @@ fun ImagePickerGraphBuilder.PreviewScreen(
             initializeFirstVisibleItemIndex = initializeFirstVisibleItemIndex,
             imageContent = imageContent,
             zoomEnabled = zoomEnabled,
+            onNavigateToEdit = { navController.navigate(Route.edit(it.uri)) { launchSingleTop = true } },
             onBack = { navController.popBackStack() },
             content = content
+        )
+    }
+}
+
+/**
+ * Crops, turns and mirrors one image. Opened from `onNavigateToEditScreen` of the preview bar
+ * or the preview screen. The edit is saved with the selection, and written to a file by
+ * `ImagePickerNavHostState.export`; the original is never changed.
+ *
+ * In the frame, drag a corner or an edge to resize the crop, or inside it to move it. With a
+ * locked ratio only the corners resize.
+ *
+ * @param aspectRatios The crop ratios your bars offer, given back as `aspectRatios` in the scope.
+ * @param topBar Drawn above the image, e.g. cancel and done buttons.
+ * @param bottomBar Drawn below the image, e.g. rotate, flip and ratio buttons.
+ */
+fun ImagePickerGraphBuilder.EditScreen(
+    aspectRatios: List<AspectRatio> = AspectRatio.Defaults,
+    topBar: @Composable EditScreenScope.() -> Unit = {},
+    bottomBar: @Composable EditScreenScope.() -> Unit = {},
+) {
+    this as? ImagePickerGraphContext ?: error("ImagePickerGraphBuilder is not ImagePickerGraphContext")
+    builder.composable(
+        route = Route.EDIT,
+        arguments = listOf(navArgument(Route.EDIT_URI) { type = NavType.StringType })
+    ) { entry ->
+        val uri = entry.arguments?.getString(Route.EDIT_URI)?.let(Uri::parse) ?: return@composable
+        EditScaffold(
+            viewModel = viewModel,
+            uri = uri,
+            aspectRatios = aspectRatios,
+            onClose = { navController.popBackStack() },
+            topBar = topBar,
+            bottomBar = bottomBar,
         )
     }
 }

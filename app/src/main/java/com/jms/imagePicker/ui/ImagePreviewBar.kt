@@ -49,6 +49,7 @@ internal fun ImagePreviewBar(
     modifier: Modifier = Modifier,
     mediaContents: List<MediaContent>,
     onClick: (MediaContent) -> Unit = {},
+    onRemove: (MediaContent) -> Unit = {},
     onMove: (from: Int, to: Int) -> Unit = { _, _ -> },
 ) {
     val listState = rememberLazyListState()
@@ -123,6 +124,7 @@ internal fun ImagePreviewBar(
                         .size(16.dp)
                         .align(Alignment.TopEnd)
                         .background(color = Color.DarkGray.copy(alpha = 0.7f), shape = CircleShape)
+                        .clickable { onRemove(item) }
                 ) {
                     Icon(
                         modifier = Modifier

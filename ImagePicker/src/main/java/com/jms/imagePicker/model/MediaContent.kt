@@ -3,6 +3,7 @@ package com.jms.imagePicker.model
 import android.net.Uri
 import androidx.compose.runtime.Stable
 import com.jms.imagePicker.Constants
+import com.jms.imagePicker.edit.MediaEdit
 
 @Stable
 data class MediaContent(
@@ -22,6 +23,8 @@ data class MediaContent(
      * was last modified if it has none. The grid is sorted, and its date headers grouped, by it.
      */
     val dateTakenMillis: Long = dateAt * 1000,
+    /** How the user edited this media in the picker, or null if not edited. */
+    val edit: MediaEdit? = null,
     val selectedOrder: Int = Constants.NO_ORDER,
 ) {
     val selected: Boolean get() = selectedOrder != Constants.NO_ORDER

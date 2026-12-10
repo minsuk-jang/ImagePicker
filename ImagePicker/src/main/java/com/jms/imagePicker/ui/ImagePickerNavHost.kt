@@ -29,8 +29,11 @@ internal object Route {
     const val GRAPH = "graph_image_picker"
     const val PICKER = "route_image_list"
     const val PREVIEW = "route_preview?{index}"
+    const val EDIT_URI = "uri"
+    const val EDIT = "route_edit?$EDIT_URI={$EDIT_URI}"
 
     fun preview(index: Int) = "route_preview?$index"
+    fun edit(uri: android.net.Uri) = "route_edit?$EDIT_URI=${android.net.Uri.encode(uri.toString())}"
 }
 
 /**
@@ -62,6 +65,7 @@ fun ImagePickerNavHost(
             max = state.max,
             initialSelection = state.selectedUris,
             albumOptions = state.albumOptions,
+            initialEdits = state.edits,
         )
     }
     val currentOnMaxSelectionExceeded by rememberUpdatedState(onMaxSelectionExceeded)
@@ -76,6 +80,9 @@ fun ImagePickerNavHost(
             viewModel.selectedMediaContents.collectLatest {
                 state.updateMediaContents(mediaContents = it)
             }
+        }
+        launch {
+            viewModel.edits.collect { state.updateEdits(it) }
         }
         launch {
             viewModel.maxSelectionExceeded.collect {
