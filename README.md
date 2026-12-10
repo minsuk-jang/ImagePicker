@@ -425,7 +425,8 @@ file by [`export`](#export). Finishing an edit selects the media.
 
 | Parameter      | Description |
 |----------------|-------------|
-| `aspectRatios` | Ratios your bars offer (default `AspectRatio.Defaults`: Free, 1:1, 4:3, 3:4, 16:9) |
+| `aspectRatios` | Ratios your bars offer (default `AspectRatio.Defaults`: Free, 1:1, 4:3, 3:4, 16:9). Any `AspectRatio(width, height)` works. |
+| `initialAspectRatio` | The ratio the crop starts locked to, centered (default `AspectRatio.Free`). Media edited before keep their crop; `reset()` goes back to it. |
 | `topBar`       | Drawn above the image |
 | `bottomBar`    | Drawn below the image |
 
@@ -436,7 +437,7 @@ file by [`export`](#export). Finishing an edit selects the media.
 | `rotate(clockwise = false)`    | Quarter turn |
 | `flipHorizontal()`             | Mirror left to right |
 | `setAspectRatio(ratio)`        | Lock the crop to a ratio (`AspectRatio.Free` unlocks it) |
-| `reset()`                      | Back to the original |
+| `reset()`                      | Back to the start: the whole image, or the `initialAspectRatio` crop |
 | `onDone()` / `onCancel()`      | Save and go back / go back |
 
 ```kotlin
@@ -457,6 +458,16 @@ EditScreen(
             TextButton(onClick = { flipHorizontal() }) { Text("Flip") }
         }
     }
+)
+```
+
+To require a ratio, e.g. a square profile photo, start with it and leave `Free` out of your bar:
+
+```kotlin
+EditScreen(
+    aspectRatios = listOf(AspectRatio.Square),
+    initialAspectRatio = AspectRatio.Square,
+    ...
 )
 ```
 

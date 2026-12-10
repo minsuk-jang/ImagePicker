@@ -32,6 +32,7 @@ import com.jms.imagePicker.edit.flipped
 import com.jms.imagePicker.edit.normalizedRatio
 import com.jms.imagePicker.edit.orientation
 import com.jms.imagePicker.edit.rotated
+import com.jms.imagePicker.edit.startingEdit
 import com.jms.imagePicker.edit.transformed
 import com.jms.imagePicker.image.MediaBitmapLoader
 import com.jms.imagePicker.model.MediaContent
@@ -48,6 +49,7 @@ internal fun EditScaffold(
     viewModel: ImagePickerViewModel,
     uri: Uri,
     aspectRatios: List<AspectRatio>,
+    initialAspectRatio: AspectRatio,
     onClose: () -> Unit,
     topBar: @Composable EditScreenScope.() -> Unit,
     bottomBar: @Composable EditScreenScope.() -> Unit,
@@ -62,13 +64,23 @@ internal fun EditScaffold(
         value = viewModel.mediaContentOf(uri)
     }
     // The upright image, unedited: each edit is drawn from it.
-    val upright by produceState<Bitmap?>(null, mediaContent, maxSizePx) {
-        val media = mediaContent ?: return@produceState
-        value = withContext(Dispatchers.IO) { MediaBitmapLoader.loadImage(context, media, maxSizePx) }
-    }
-
     var working by rememberSaveable(uri, stateSaver = EditSaver) {
         mutableStateOf(viewModel.edits.value[uri] ?: MediaEdit())
+    }
+    // Whether the starting edit still waits for the image's size, to fit the initial ratio.
+    var started by rememberSaveable(uri) {
+        mutableStateOf(viewModel.edits.value[uri] != null || initialAspectRatio.isFree)
+    }
+
+    val upright by produceState<Bitmap?>(null, mediaContent, maxSizePx) {
+        val media = mediaContent ?: return@produceState
+        val bitmap = withContext(Dispatchers.IO) { MediaBitmapLoader.loadImage(context, media, maxSizePx) }
+        // Fit the initial ratio before the image is first drawn, so the frame never jumps.
+        if (bitmap != null && !started) {
+            working = startingEdit(null, initialAspectRatio, bitmap.width.toFloat() / bitmap.height)
+            started = true
+        }
+        value = bitmap
     }
 
     BackHandler { onClose() }
@@ -84,7 +96,7 @@ internal fun EditScaffold(
             source?.transformed(working.orientation)
         }
         val scope = media?.let {
-            remember(it, working, shown) {
+            remember(it, working, shown, source) {
                 val imageAspect = shown?.let { b -> b.width.toFloat() / b.height } ?: 1f
                 object : EditScreenScope {
                     override val mediaContent: MediaContent get() = it
@@ -108,7 +120,8 @@ internal fun EditScaffold(
                     }
 
                     override fun reset() {
-                        working = MediaEdit()
+                        val aspect = source?.let { b -> b.width.toFloat() / b.height } ?: 1f
+                        working = startingEdit(null, initialAspectRatio, aspect)
                     }
 
                     override fun onDone() {

@@ -75,6 +75,7 @@ import com.jms.imagePicker.ui.ImagePickerNavHost
 import com.jms.imagePicker.ui.ImagePreviewBar
 import com.jms.imagePicker.ui.scope.ImagePickerScreen
 import com.jms.imagePicker.ui.scope.PreviewScreen
+import com.jms.imagePicker.edit.AspectRatio
 import com.jms.imagePicker.edit.ExportOptions
 import com.jms.imagePicker.edit.PickedMedia
 import com.jms.imagePicker.model.MediaType
@@ -444,6 +445,7 @@ class MainActivity : ComponentActivity() {
                             }
 
                             EditScreen(
+                                initialAspectRatio = AspectRatio.Square,
                                 topBar = {
                                     Row(
                                         modifier = Modifier
