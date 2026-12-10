@@ -87,7 +87,7 @@ publishing{
         register<MavenPublication>("release"){
             groupId = "com.github.minsuk-jang"
             artifactId = "imagePicker"
-            version = "1.0.23"
+            version = "2.0.0"
 
             afterEvaluate{
                 from(components["release"])
