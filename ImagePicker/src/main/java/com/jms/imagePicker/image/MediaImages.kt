@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -79,6 +80,7 @@ private fun Thumbnail(uri: Uri, edit: MediaEdit?, modifier: Modifier, size: Dp) 
 internal fun MediaFullImage(
     mediaContent: MediaContent,
     modifier: Modifier = Modifier,
+    onAspectRatio: (Float) -> Unit = {},
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -91,6 +93,7 @@ internal fun MediaFullImage(
         }
     }
     val shown = remember(bitmap, mediaContent.edit) { bitmap?.edited(mediaContent.edit) }
+    LaunchedEffect(shown) { shown?.let { onAspectRatio(it.width.toFloat() / it.height) } }
     BitmapImage(
         bitmap = shown,
         contentScale = ContentScale.Fit,
