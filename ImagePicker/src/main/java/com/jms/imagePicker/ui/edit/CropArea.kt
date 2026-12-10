@@ -2,6 +2,9 @@ package com.jms.imagePicker.ui.edit
 
 import android.graphics.Bitmap
 import androidx.compose.animation.core.animate
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -80,6 +83,13 @@ internal fun CropArea(
     // instead of around the resting frame.
     var pinnedImage by remember(bitmap) { mutableStateOf<Rect?>(null) }
     var settle by remember { mutableStateOf<Job?>(null) }
+    // The thirds grid shows only while the user moves something, as a guide.
+    var interacting by remember { mutableStateOf(false) }
+    val gridAlpha by animateFloatAsState(
+        targetValue = if (interacting) 1f else 0f,
+        animationSpec = tween(GRID_FADE_MS),
+        label = "cropGrid",
+    )
 
     val currentCrop by rememberUpdatedState(crop)
     val currentRatio by rememberUpdatedState(ratio)
@@ -100,8 +110,11 @@ internal fun CropArea(
 
     Canvas(
         modifier = modifier.pointerInput(bitmap) {
+            // A gesture cut short (the image changed) must not leave the grid showing.
+            try {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
+                interacting = true
                 val viewSize = Size(size.width.toFloat(), size.height.toFloat())
                 // Finish a settle at once: the gesture starts from where things will rest.
                 settle?.cancel()
@@ -130,6 +143,7 @@ internal fun CropArea(
                             currentOnCropChange(c)
                         }
                     } while (change.pressed)
+                    interacting = false
 
                     // Grow the frame and the image back together: the crop stays as it is.
                     val rest = restingFrame(c, imageSize, area(viewSize))
@@ -166,7 +180,11 @@ internal fun CropArea(
                             }
                         }
                     } while (event.changes.any { it.pressed })
+                    interacting = false
                 }
+            }
+            } finally {
+                interacting = false
             }
         }
     ) {
@@ -179,11 +197,12 @@ internal fun CropArea(
                 filterQuality = FilterQuality.High,
             )
         }
-        drawCropFrame(frame)
+        drawCropFrame(frame, gridAlpha = gridAlpha, edgeHandles = ratio == null)
     }
 }
 
 private const val SETTLE_MS = 250
+private const val GRID_FADE_MS = 150
 
 /** The handle at [point]: corners first, then edges (not while the ratio is locked). */
 private fun hitHandle(point: Offset, frame: Rect, slop: Float, locked: Boolean): CropHandle? {
@@ -211,7 +230,12 @@ private fun hitHandle(point: Offset, frame: Rect, slop: Float, locked: Boolean):
     }
 }
 
-private fun DrawScope.drawCropFrame(frame: Rect) {
+/**
+ * The frame: a thin border, thick corner brackets just outside it so the corners stand apart
+ * from the border, short bars at the middle of each edge when edges resize ([edgeHandles]),
+ * and the thirds grid at [gridAlpha].
+ */
+private fun DrawScope.drawCropFrame(frame: Rect, gridAlpha: Float, edgeHandles: Boolean) {
     // Dim everything outside the frame.
     val outside = Path().apply {
         fillType = PathFillType.EvenOdd
@@ -220,28 +244,56 @@ private fun DrawScope.drawCropFrame(frame: Rect) {
     }
     drawPath(outside, Color.Black.copy(alpha = 0.6f))
 
-    val line = 1.dp.toPx()
-    val gridColor = Color.White.copy(alpha = 0.5f)
-    for (i in 1..2) {
-        val x = frame.left + frame.width * i / 3
-        val y = frame.top + frame.height * i / 3
-        drawLine(gridColor, Offset(x, frame.top), Offset(x, frame.bottom), line)
-        drawLine(gridColor, Offset(frame.left, y), Offset(frame.right, y), line)
+    if (gridAlpha > 0f) {
+        val gridColor = Color.White.copy(alpha = 0.45f * gridAlpha)
+        val line = 1.dp.toPx()
+        for (i in 1..2) {
+            val x = frame.left + frame.width * i / 3
+            val y = frame.top + frame.height * i / 3
+            drawLine(gridColor, Offset(x, frame.top), Offset(x, frame.bottom), line)
+            drawLine(gridColor, Offset(frame.left, y), Offset(frame.right, y), line)
+        }
     }
-    drawRect(Color.White, frame.topLeft, frame.size, style = Stroke(1.5.dp.toPx()))
 
-    // Thick corner marks, drawn inside the frame.
-    val length = min(20.dp.toPx(), min(frame.width, frame.height) / 2)
-    val thick = 3.dp.toPx()
-    val half = thick / 2
-    listOf(
-        Triple(frame.topLeft, 1f, 1f),
-        Triple(frame.topRight, -1f, 1f),
-        Triple(frame.bottomRight, -1f, -1f),
-        Triple(frame.bottomLeft, 1f, -1f),
-    ).forEach { (corner, sx, sy) ->
-        val origin = Offset(corner.x + sx * half, corner.y + sy * half)
-        drawLine(Color.White, origin, Offset(origin.x + sx * length, origin.y), thick)
-        drawLine(Color.White, origin, Offset(origin.x, origin.y + sy * length), thick)
+    val border = 1.dp.toPx()
+    drawRect(Color.White.copy(alpha = 0.8f), frame.topLeft, frame.size, style = Stroke(border))
+
+    val thick = 4.dp.toPx()
+    val shadow = Stroke(thick + 2.dp.toPx(), cap = StrokeCap.Square, join = StrokeJoin.Miter)
+    val stroke = Stroke(thick, cap = StrokeCap.Square, join = StrokeJoin.Miter)
+    val shadowColor = Color.Black.copy(alpha = 0.3f)
+    // Centered half a stroke outside the border: the brackets wrap the corners, not cover them.
+    val out = thick / 2 + border / 2
+    val bracket = min(24.dp.toPx(), min(frame.width, frame.height) / 2)
+
+    val corners = Path().apply {
+        listOf(
+            Triple(frame.topLeft, -1f, -1f),
+            Triple(frame.topRight, 1f, -1f),
+            Triple(frame.bottomRight, 1f, 1f),
+            Triple(frame.bottomLeft, -1f, 1f),
+        ).forEach { (corner, sx, sy) ->
+            val x = corner.x + sx * out
+            val y = corner.y + sy * out
+            moveTo(x - sx * (bracket + out), y)
+            lineTo(x, y)
+            lineTo(x, y - sy * (bracket + out))
+        }
+    }
+    drawPath(corners, shadowColor, style = shadow)
+    drawPath(corners, Color.White, style = stroke)
+
+    if (edgeHandles) {
+        val half = min(10.dp.toPx(), min(frame.width, frame.height) / 6)
+        val bars = Path().apply {
+            val cx = frame.center.x
+            val cy = frame.center.y
+            moveTo(cx - half, frame.top - out); lineTo(cx + half, frame.top - out)
+            moveTo(cx - half, frame.bottom + out); lineTo(cx + half, frame.bottom + out)
+            moveTo(frame.left - out, cy - half); lineTo(frame.left - out, cy + half)
+            moveTo(frame.right + out, cy - half); lineTo(frame.right + out, cy + half)
+        }
+        drawPath(bars, shadowColor, style = shadow)
+        drawPath(bars, Color.White, style = stroke)
     }
 }
