@@ -8,6 +8,7 @@ import com.jms.imagePicker.extensions.MEDIA_PROJECTION
 import com.jms.imagePicker.extensions.toMediaContent
 import com.jms.imagePicker.manager.MediaContentManager
 import com.jms.imagePicker.model.Album
+import com.jms.imagePicker.model.AlbumOptions
 import com.jms.imagePicker.model.MediaContent
 import com.jms.imagePicker.model.MediaType
 import kotlinx.coroutines.channels.awaitClose
@@ -29,8 +30,8 @@ internal class LocalMediaContentsDataSource(
         awaitClose { contentManager.unregisterObserver(observer) }
     }
 
-    fun getAlbums(): List<Album> {
-        return contentManager.getAlbums()
+    fun getAlbums(options: AlbumOptions): List<Album> {
+        return contentManager.getAlbums(options)
     }
 
     fun getMediaContents(

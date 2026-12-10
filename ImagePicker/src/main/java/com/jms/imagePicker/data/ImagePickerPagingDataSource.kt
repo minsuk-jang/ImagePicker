@@ -43,7 +43,7 @@ internal class ImagePickerPagingDataSource(
 
                 // The next page continues after the last row read, whether or not it is shown.
                 val nextKey = if (list.size == limit) {
-                    list.lastOrNull()?.let { MediaSeekKey(dateModified = it.dateAt, id = it.id) }
+                    list.lastOrNull()?.let { MediaSeekKey(dateMillis = it.dateTakenMillis, id = it.id) }
                 } else null
 
                 LoadResult.Page(

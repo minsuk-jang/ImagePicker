@@ -1,0 +1,111 @@
+package com.jms.imagePicker.image
+
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.jms.imagePicker.model.Album
+import com.jms.imagePicker.model.MediaContent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.max
+
+/**
+ * A thumbnail of an image or video, cropped to fill its bounds. It is what the grid shows by
+ * default; use it anywhere else, such as in a preview bar, without an image-loading library.
+ *
+ * Thumbnails come from MediaStore's thumbnail cache and are kept in memory for the process.
+ *
+ * @param size About the size the thumbnail is drawn at, to load it sharp but small.
+ */
+@Composable
+fun MediaThumbnail(
+    mediaContent: MediaContent,
+    modifier: Modifier = Modifier,
+    size: Dp = 128.dp,
+) = MediaThumbnail(uri = mediaContent.uri, modifier = modifier, size = size)
+
+/**
+ * A thumbnail of the MediaStore image or video at [uri], such as an [Album]'s `coverUri`,
+ * cropped to fill its bounds.
+ *
+ * @param size About the size the thumbnail is drawn at, to load it sharp but small.
+ */
+@Composable
+fun MediaThumbnail(
+    uri: Uri,
+    modifier: Modifier = Modifier,
+    size: Dp = 128.dp,
+) {
+    val context = LocalContext.current
+    val sizePx = with(LocalDensity.current) { size.roundToPx() }
+    val bitmap by produceState(
+        // A cached thumbnail shows in the first frame, so scrolling back never flashes.
+        initialValue = MediaBitmapLoader.cachedThumbnail(uri, sizePx),
+        uri,
+        sizePx
+    ) {
+        if (value == null) {
+            value = withContext(Dispatchers.IO) {
+                MediaBitmapLoader.loadThumbnail(context, uri, sizePx)
+            }
+        }
+    }
+    BitmapImage(bitmap = bitmap, contentScale = ContentScale.Crop, modifier = modifier)
+}
+
+/** The preview's default image: the whole picture, fitted to the screen. */
+@Composable
+internal fun MediaFullImage(
+    mediaContent: MediaContent,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val maxSizePx = with(LocalDensity.current) {
+        max(configuration.screenWidthDp, configuration.screenHeightDp).dp.roundToPx()
+    }
+    val bitmap by produceState<Bitmap?>(null, mediaContent.uri, maxSizePx) {
+        value = withContext(Dispatchers.IO) {
+            MediaBitmapLoader.loadImage(context, mediaContent, maxSizePx)
+        }
+    }
+    BitmapImage(
+        bitmap = bitmap,
+        contentScale = ContentScale.Fit,
+        filterQuality = FilterQuality.High,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun BitmapImage(
+    bitmap: Bitmap?,
+    contentScale: ContentScale,
+    modifier: Modifier,
+    filterQuality: FilterQuality = FilterQuality.Low,
+) {
+    if (bitmap == null) {
+        Box(modifier)
+        return
+    }
+    Image(
+        bitmap = bitmap.asImageBitmap(),
+        contentDescription = null,
+        contentScale = contentScale,
+        filterQuality = filterQuality,
+        modifier = modifier,
+    )
+}

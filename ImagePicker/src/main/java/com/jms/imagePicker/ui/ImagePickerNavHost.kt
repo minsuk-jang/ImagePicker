@@ -51,7 +51,7 @@ fun ImagePickerNavHost(
     val context = LocalContext.current
     val navController = rememberNavController()
     val viewModel: ImagePickerViewModel = viewModel {
-        val query = MediaQuery()
+        val query = MediaQuery(filter = state.mediaFilter)
         ImagePickerViewModel(
             localMediaContentsDataSource = LocalMediaContentsDataSource(
                 contentManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -61,6 +61,7 @@ fun ImagePickerNavHost(
             ),
             max = state.max,
             initialSelection = state.selectedUris,
+            albumOptions = state.albumOptions,
         )
     }
     val currentOnMaxSelectionExceeded by rememberUpdatedState(onMaxSelectionExceeded)

@@ -8,6 +8,7 @@ import androidx.paging.cachedIn
 import com.jms.imagePicker.data.LocalMediaContentsDataSource
 import com.jms.imagePicker.model.Action
 import com.jms.imagePicker.model.Album
+import com.jms.imagePicker.model.AlbumOptions
 import com.jms.imagePicker.model.MediaContent
 import com.jms.imagePicker.model.MediaType
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +33,7 @@ internal class ImagePickerViewModel(
     private val localMediaContentsDataSource: LocalMediaContentsDataSource,
     private val max: Int,
     initialSelection: List<Uri> = emptyList(),
+    private val albumOptions: AlbumOptions = AlbumOptions(),
 ) : ViewModel() {
     private var dragSnapshot: Set<Uri> = emptySet()
     private var dragAction: Action = Action.ADD
@@ -91,7 +93,7 @@ internal class ImagePickerViewModel(
 
     private fun loadAlbums() {
         viewModelScope.launch(Dispatchers.IO) {
-            val albums = runCatching { localMediaContentsDataSource.getAlbums() }
+            val albums = runCatching { localMediaContentsDataSource.getAlbums(albumOptions) }
                 .getOrElse { return@launch }
 
             _albums.update { albums }
@@ -195,12 +197,15 @@ internal class ImagePickerViewModel(
     }
 
     /**
-     * Applies the drag from the item at [start] to the item at [end], both indexes into
-     * [mediaContents] and both included.
+     * Applies the drag from the media [start] to the media [end], both included, in the order
+     * of [mediaContents].
      */
-    fun updateDragSelection(start: Int, end: Int, mediaContents: List<MediaContent>) {
+    fun updateDragSelection(start: Uri, end: Uri, mediaContents: List<MediaContent>) {
         viewModelScope.launch {
-            val indexes = dragRange(start = start, end = end, size = mediaContents.size)
+            val startIndex = mediaContents.indexOfFirst { it.uri == start }
+            val endIndex = mediaContents.indexOfFirst { it.uri == end }
+            if (startIndex == -1 || endIndex == -1) return@launch
+            val indexes = dragRange(start = startIndex, end = endIndex, size = mediaContents.size)
                 ?: return@launch
             val range = indexes.map { mediaContents[it] }
 

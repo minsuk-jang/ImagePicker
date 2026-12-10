@@ -1,12 +1,13 @@
 plugins {
     id("com.android.library")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
     id("maven-publish")
 }
 
 android {
     namespace = "com.jms.imagePicker"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         minSdk = 21
@@ -27,19 +28,9 @@ android {
 
     kotlinOptions {
         jvmTarget = "1.8"
-
-        freeCompilerArgs += listOf("-P",
-            "plugin:androidx.compose.compiler.plugins.kotlin:metricsDestination=${rootProject.file(".").absolutePath}/compose-metrics"
-        )
-        freeCompilerArgs += listOf("-P",
-            "plugin:androidx.compose.compiler.plugins.kotlin:reportsDestination=${rootProject.file(".").absolutePath}/compose-reports"
-        )
     }
     buildFeatures {
         compose = true
-    }
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.4.3"
     }
 
     compileOptions {
@@ -57,14 +48,19 @@ android {
     }
 }
 
+composeCompiler {
+    metricsDestination = rootProject.layout.projectDirectory.dir("compose-metrics")
+    reportsDestination = rootProject.layout.projectDirectory.dir("compose-reports")
+}
+
 dependencies {
 
     implementation("androidx.core:core-ktx:1.9.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("androidx.activity:activity-compose:1.7.2")
-    implementation("androidx.compose.foundation:foundation:1.7.0")
     implementation("com.google.android.material:material:1.11.0")
-    implementation(platform("androidx.compose:compose-bom:2023.03.00"))
+    implementation(platform("androidx.compose:compose-bom:2025.05.01"))
+    implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
@@ -81,8 +77,6 @@ dependencies {
     // ViewModel utilities for Compose
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.6.2")
 
-    //coil
-    implementation("io.coil-kt:coil-compose:2.5.0")
 
     //navigation
     implementation("androidx.navigation:navigation-compose:2.8.4")

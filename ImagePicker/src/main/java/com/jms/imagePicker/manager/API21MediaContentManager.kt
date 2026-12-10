@@ -19,19 +19,12 @@ internal class API21MediaContentManager(
         limit: Int
     ): Cursor? {
         val albumClause = if (albumId != null) " AND ${MediaStore.MediaColumns.BUCKET_ID} = ?" else ""
-        val seekClause = if (seekKey != null) {
-            " AND (${MediaStore.Files.FileColumns.DATE_MODIFIED} < ? OR " +
-                    "(${MediaStore.Files.FileColumns.DATE_MODIFIED} = ? AND ${MediaStore.MediaColumns._ID} < ?))"
-        } else ""
+        val seekClause = if (seekKey != null) " AND ${query.seekClause(seekKey)}" else ""
+""
         val selectionClause = baseSelectionClause + albumClause + seekClause
 
         val selectionArgs = baseSelectionArgs.toMutableList().apply {
             albumId?.let { add(it) }
-            seekKey?.let {
-                add(it.dateModified.toString())
-                add(it.dateModified.toString())
-                add(it.id.toString())
-            }
         }.toTypedArray()
 
         return context.contentResolver.query(
@@ -39,7 +32,7 @@ internal class API21MediaContentManager(
             projection,
             selectionClause,
             selectionArgs,
-            "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC, ${MediaStore.MediaColumns._ID} DESC LIMIT $limit"
+            "${query.sortOrder} LIMIT $limit"
         )
     }
 
@@ -49,7 +42,7 @@ internal class API21MediaContentManager(
             projection,
             baseSelectionClause,
             baseSelectionArgs.toTypedArray(),
-            null
+            query.sortOrder
         )
     }
 
