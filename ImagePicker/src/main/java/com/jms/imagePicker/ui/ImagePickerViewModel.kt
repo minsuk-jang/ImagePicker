@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.jms.imagePicker.data.LocalMediaContentsDataSource
+import com.jms.imagePicker.edit.MediaEdit
 import com.jms.imagePicker.model.Action
 import com.jms.imagePicker.model.Album
 import com.jms.imagePicker.model.AlbumOptions
@@ -25,6 +26,10 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
@@ -34,6 +39,7 @@ internal class ImagePickerViewModel(
     private val max: Int,
     initialSelection: List<Uri> = emptyList(),
     private val albumOptions: AlbumOptions = AlbumOptions(),
+    initialEdits: Map<Uri, MediaEdit> = emptyMap(),
 ) : ViewModel() {
     private var dragSnapshot: Set<Uri> = emptySet()
     private var dragAction: Action = Action.ADD
@@ -43,9 +49,17 @@ internal class ImagePickerViewModel(
         MutableStateFlow(initialSelection.distinct().take(max))
     val selectedUris: StateFlow<List<Uri>> = _selectedUris.asStateFlow()
 
+    private val _edits: MutableStateFlow<Map<Uri, MediaEdit>> = MutableStateFlow(initialEdits)
+
+    /** Edits by media uri. Kept when a media is deselected, so selecting it again keeps them. */
+    val edits: StateFlow<Map<Uri, MediaEdit>> = _edits.asStateFlow()
+
     private val _selectedMediaContents =
         MutableStateFlow<List<MediaContent>>(emptyList())
-    val selectedMediaContents: StateFlow<List<MediaContent>> = _selectedMediaContents.asStateFlow()
+    val selectedMediaContents: StateFlow<List<MediaContent>> =
+        combine(_selectedMediaContents, _edits) { contents, edits ->
+            contents.map { it.copy(edit = edits[it.uri]) }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _albums: MutableStateFlow<List<Album>> = MutableStateFlow(mutableListOf())
     val albums: StateFlow<List<Album>> = _albums.asStateFlow()
@@ -232,6 +246,21 @@ internal class ImagePickerViewModel(
     }
 
     /** Reports the limit once per drag gesture, not once per cell crossed. */
+    /**
+     * Saves [edit] for [uri], or clears it when it changes nothing, and selects the media if it
+     * is not yet: editing is a way of choosing it.
+     */
+    fun applyEdit(uri: Uri, edit: MediaEdit) {
+        _edits.update { if (edit.isIdentity) it - uri else it + (uri to edit) }
+        if (uri !in _selectedUris.value) select(uri)
+    }
+
+    /** The media at [uri], as the grid shows it, or null if it is not visible. */
+    suspend fun mediaContentOf(uri: Uri): MediaContent? = withContext(Dispatchers.IO) {
+        runCatching { localMediaContentsDataSource.getMediaContents(listOf(uri)) }
+            .getOrNull()?.firstOrNull()
+    }
+
     private fun reportDragLimit() {
         if (dragLimitReported) return
         dragLimitReported = true

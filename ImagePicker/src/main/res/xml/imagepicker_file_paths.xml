@@ -4,4 +4,8 @@
     <cache-path
         name="imagepicker_capture"
         path="imagepicker_capture/" />
+    <!-- Edited and post-processed images, written by export() -->
+    <cache-path
+        name="imagepicker_export"
+        path="imagepicker_export/" />
 </paths>

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
@@ -16,6 +17,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.jms.imagePicker.edit.MediaEdit
+import com.jms.imagePicker.edit.edited
 import com.jms.imagePicker.model.Album
 import com.jms.imagePicker.model.MediaContent
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +30,7 @@ import kotlin.math.max
  * default; use it anywhere else, such as in a preview bar, without an image-loading library.
  *
  * Thumbnails come from MediaStore's thumbnail cache and are kept in memory for the process.
+ * A media the user edited is shown edited.
  *
  * @param size About the size the thumbnail is drawn at, to load it sharp but small.
  */
@@ -35,7 +39,7 @@ fun MediaThumbnail(
     mediaContent: MediaContent,
     modifier: Modifier = Modifier,
     size: Dp = 128.dp,
-) = MediaThumbnail(uri = mediaContent.uri, modifier = modifier, size = size)
+) = Thumbnail(uri = mediaContent.uri, edit = mediaContent.edit, modifier = modifier, size = size)
 
 /**
  * A thumbnail of the MediaStore image or video at [uri], such as an [Album]'s `coverUri`,
@@ -48,7 +52,10 @@ fun MediaThumbnail(
     uri: Uri,
     modifier: Modifier = Modifier,
     size: Dp = 128.dp,
-) {
+) = Thumbnail(uri = uri, edit = null, modifier = modifier, size = size)
+
+@Composable
+private fun Thumbnail(uri: Uri, edit: MediaEdit?, modifier: Modifier, size: Dp) {
     val context = LocalContext.current
     val sizePx = with(LocalDensity.current) { size.roundToPx() }
     val bitmap by produceState(
@@ -63,10 +70,11 @@ fun MediaThumbnail(
             }
         }
     }
-    BitmapImage(bitmap = bitmap, contentScale = ContentScale.Crop, modifier = modifier)
+    val shown = remember(bitmap, edit) { bitmap?.edited(edit) }
+    BitmapImage(bitmap = shown, contentScale = ContentScale.Crop, modifier = modifier)
 }
 
-/** The preview's default image: the whole picture, fitted to the screen. */
+/** The preview's default image: the whole picture, as edited, fitted to the screen. */
 @Composable
 internal fun MediaFullImage(
     mediaContent: MediaContent,
@@ -82,8 +90,9 @@ internal fun MediaFullImage(
             MediaBitmapLoader.loadImage(context, mediaContent, maxSizePx)
         }
     }
+    val shown = remember(bitmap, mediaContent.edit) { bitmap?.edited(mediaContent.edit) }
     BitmapImage(
-        bitmap = bitmap,
+        bitmap = shown,
         contentScale = ContentScale.Fit,
         filterQuality = FilterQuality.High,
         modifier = modifier,

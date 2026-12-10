@@ -75,6 +75,20 @@ import com.jms.imagePicker.ui.ImagePickerNavHost
 import com.jms.imagePicker.ui.ImagePreviewBar
 import com.jms.imagePicker.ui.scope.ImagePickerScreen
 import com.jms.imagePicker.ui.scope.PreviewScreen
+import com.jms.imagePicker.edit.ExportOptions
+import com.jms.imagePicker.edit.PickedMedia
+import com.jms.imagePicker.model.MediaType
+import com.jms.imagePicker.ui.scope.EditScreen
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.Composable
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.PaddingValues
 import com.jms.imagePicker.ui.state.rememberImagePickerNavHostState
 import com.jms.imagePicker.ui.theme.ImagePickerTheme
 
@@ -138,6 +152,13 @@ class MainActivity : ComponentActivity() {
                         var expand by remember {
                             mutableStateOf(false)
                         }
+                        val scope = rememberCoroutineScope()
+                        var exporting by remember { mutableStateOf(false) }
+                        var exported by remember { mutableStateOf<List<PickedMedia>?>(null) }
+
+                        exported?.let { results ->
+                            ExportResultDialog(results = results, onDismiss = { exported = null })
+                        }
 
 
                         ImagePickerNavHost(
@@ -152,7 +173,10 @@ class MainActivity : ComponentActivity() {
                         ) {
                             ImagePickerScreen(
                                 albumTopBar = {
-                                    Row {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Text(
                                             modifier = Modifier
@@ -192,12 +216,29 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             }
                                         }
+                                        Spacer(modifier = Modifier.weight(1f))
+                                        TextButton(
+                                            enabled = !exporting,
+                                            onClick = {
+                                                scope.launch {
+                                                    exporting = true
+                                                    exported = state.export(
+                                                        context,
+                                                        ExportOptions(maxSize = 2048),
+                                                    )
+                                                    exporting = false
+                                                }
+                                            }
+                                        ) {
+                                            Text(if (exporting) "Exporting…" else "Done(${state.selectedUris.size})")
+                                        }
                                     }
                                 },
                                 previewTopBar = {
                                     ImagePreviewBar(
                                         mediaContents = selectedMediaContents,
-                                        onClick = { onDeselect(it) },
+                                        onClick = { onNavigateToEditScreen(it) },
+                                        onRemove = { onDeselect(it) },
                                         onMove = { from, to -> onMove(from, to) }
                                     )
                                 },
@@ -339,6 +380,22 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                     ) {
+                                        if (mediaContent.mediaType == MediaType.Image) {
+                                            Column {
+                                                Spacer(modifier = Modifier.height(20.dp))
+                                                Icon(
+                                                    modifier = Modifier
+                                                        .size(40.dp)
+                                                        .background(Color.DarkGray.copy(alpha = 0.5f), CircleShape)
+                                                        .clickable { onNavigateToEditScreen(mediaContent) }
+                                                        .padding(9.dp),
+                                                    imageVector = Icons.Default.Edit,
+                                                    contentDescription = "edit",
+                                                    tint = Color.White
+                                                )
+                                            }
+                                            Spacer(Modifier.width(12.dp))
+                                        }
                                         Column {
                                             Spacer(modifier = Modifier.height(20.dp))
                                             Box(
@@ -385,6 +442,65 @@ class MainActivity : ComponentActivity() {
                                 }
 
                             }
+
+                            EditScreen(
+                                topBar = {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        TextButton(onClick = { onCancel() }) {
+                                            Text("Cancel", color = Color.White)
+                                        }
+                                        Spacer(Modifier.weight(1f))
+                                        TextButton(onClick = { reset() }) {
+                                            Text("Reset", color = Color.White)
+                                        }
+                                        TextButton(onClick = { onDone() }) {
+                                            Text("Done", color = Color(0xFF8AB4F8), fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                },
+                                bottomBar = {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = 24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        LazyRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 16.dp)
+                                        ) {
+                                            items(aspectRatios) { ratio ->
+                                                val selected = edit.aspectRatio == ratio
+                                                Text(
+                                                    modifier = Modifier
+                                                        .background(
+                                                            if (selected) Color.White else Color.DarkGray,
+                                                            RoundedCornerShape(16.dp)
+                                                        )
+                                                        .clickable { setAspectRatio(ratio) }
+                                                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                                                    text = ratio.toString(),
+                                                    color = if (selected) Color.Black else Color.White
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.height(12.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                                            TextButton(onClick = { rotate() }) {
+                                                Text("Rotate ⟲", color = Color.White)
+                                            }
+                                            TextButton(onClick = { flipHorizontal() }) {
+                                                Text("Flip ⇋", color = Color.White)
+                                            }
+                                        }
+                                    }
+                                }
+                            )
                         }
                     }
                 }
@@ -396,4 +512,37 @@ class MainActivity : ComponentActivity() {
 private fun formatDuration(millis: Long): String {
     val totalSeconds = millis / 1000
     return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
+}
+
+@Composable
+private fun ExportResultDialog(results: List<PickedMedia>, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+        title = { Text("Exported ${results.size}") },
+        text = {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(results) { media ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        MediaThumbnail(
+                            uri = media.uri,
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            size = 56.dp,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = buildString {
+                                append(if (media.isWritten) "written" else "original")
+                                if (media.edit != null) append(", edited")
+                                append("\n${media.width ?: "?"}×${media.height ?: "?"} ${media.mimeType}")
+                            },
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
+        }
+    )
 }

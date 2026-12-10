@@ -20,4 +20,7 @@ interface ImagePickerPreviewScope {
      * Out-of-range indexes are ignored.
      */
     fun onMove(from: Int, to: Int)
+
+    /** Opens `EditScreen` for [mediaContent]. Declare `EditScreen` in the graph to use it. */
+    fun onNavigateToEditScreen(mediaContent: MediaContent)
 }

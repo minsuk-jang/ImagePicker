@@ -41,6 +41,8 @@ It uses a declarative DSL structure to define screens within a navigation graph,
 - **Grid layout and date headers** — Set columns and spacing; group media under (sticky) date headers
 - **Pinch to zoom** — Zoom, pan and double tap in the preview
 - **Album options** — Name the all-media album, sort albums, and show their cover
+- **Built-in editor** — Crop (free or locked ratio), rotate and flip, without touching the original
+- **Export** — Get edited images as files, with optional resizing, format conversion and EXIF stripping
 
 ---
 
@@ -406,6 +408,59 @@ Renders the full-screen swipeable preview. The scope provides:
 
 ---
 
+### `EditScreen` — `EditScreenScope`
+
+Crops, rotates and flips an image. Open it with `onNavigateToEditScreen(mediaContent)` from
+`previewTopBar` (`ImagePickerPreviewScope`) or `PreviewScreen` (`PreviewScreenScope`). Declare it in
+the graph like `PreviewScreen`.
+
+The editor draws the image with a crop frame: drag a corner or an edge to resize it, or inside to move
+it. With a locked ratio only the corners resize. The original is never changed: the edit is stored
+with the selection (and survives process death), shown in thumbnails and the preview, and written to a
+file by [`export`](#export). Finishing an edit selects the media.
+
+| Parameter      | Description |
+|----------------|-------------|
+| `aspectRatios` | Ratios your bars offer (default `AspectRatio.Defaults`: Free, 1:1, 4:3, 3:4, 16:9) |
+| `topBar`       | Drawn above the image |
+| `bottomBar`    | Drawn below the image |
+
+| Property / Function            | Description |
+|--------------------------------|-------------|
+| `mediaContent`, `edit`         | The media and the edit so far |
+| `aspectRatios`                 | As given to `EditScreen` |
+| `rotate(clockwise = false)`    | Quarter turn |
+| `flipHorizontal()`             | Mirror left to right |
+| `setAspectRatio(ratio)`        | Lock the crop to a ratio (`AspectRatio.Free` unlocks it) |
+| `reset()`                      | Back to the original |
+| `onDone()` / `onCancel()`      | Save and go back / go back |
+
+```kotlin
+EditScreen(
+    topBar = {
+        Row {
+            TextButton(onClick = { onCancel() }) { Text("Cancel") }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { onDone() }) { Text("Done") }
+        }
+    },
+    bottomBar = {
+        Row {
+            aspectRatios.forEach { ratio ->
+                TextButton(onClick = { setAspectRatio(ratio) }) { Text(ratio.toString()) }
+            }
+            TextButton(onClick = { rotate() }) { Text("Rotate") }
+            TextButton(onClick = { flipHorizontal() }) { Text("Flip") }
+        }
+    }
+)
+```
+
+`MediaContent.edit` is the media's `MediaEdit` (rotation, flip, crop as fractions, aspect ratio), or
+`null`; `state.edits` has them all by uri.
+
+---
+
 ## ImagePickerNavHostState
 
 `ImagePickerNavHostState` holds picker configuration and exposes the selection result to your app.
@@ -426,7 +481,42 @@ Renders the full-screen swipeable preview. The scope provides:
 | `selectedMediaContents`  | `List<MediaContent>`  | Currently selected media items             |
 | `selectedUris`           | `List<Uri>`           | Uris of the selected items, in order. Pass them back as `initialSelection` |
 
-The selection is saved with `rememberSaveable`, so it survives configuration changes and process death.
+The selection and the edits are saved with `rememberSaveable`, so they survive configuration changes and process death.
+
+### Export
+
+`state.export(context, options)` gives the selection ready to use, as `List<PickedMedia>`. Edited images,
+and images the options ask to process, are written to new files in the app's cache (shareable
+`FileProvider` uris); others, videos and unedited GIFs keep their original uri.
+
+```kotlin
+val scope = rememberCoroutineScope()
+
+Button(onClick = {
+    scope.launch {
+        val picked = state.export(
+            context,
+            ExportOptions(
+                maxSize = 2048,                       // scale down larger images
+                format = ExportFormat.Jpeg(quality = 85),
+                keepExif = false,                     // default: no location in written files
+                processAll = false,                   // true: write every image, e.g. to convert all
+            )
+        )
+        picked.forEach { upload(it.uri, it.mimeType) }
+        clearExportedMedia(context)                   // when done with the files
+    }
+}) { Text("Done") }
+```
+
+| `PickedMedia` | Description |
+|---------------|-------------|
+| `originalUri` | The MediaStore uri |
+| `uri`         | Where to read it: the original, or the written file (`isWritten`) |
+| `mimeType`, `mediaType`, `width`, `height` | Of `uri`; sizes are upright, `null` when unknown (videos) |
+| `edit`        | The edit applied, or `null` |
+
+Written images are decoded region by region at the size needed, so large photos don't run out of memory.
 
 ```kotlin
 val state = rememberImagePickerNavHostState(max = 10)
