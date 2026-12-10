@@ -26,7 +26,10 @@ interface EditScreenScope {
     /** Locks the crop to [ratio], fitting the largest such crop in the image. */
     fun setAspectRatio(ratio: AspectRatio)
 
-    /** Undoes every change, back to the original image. */
+    /**
+     * Undoes every change: back to the whole image, or with an `initialAspectRatio`, to its
+     * centered crop.
+     */
     fun reset()
 
     /** Saves the edit, selects the media if it is not selected yet, and goes back. */

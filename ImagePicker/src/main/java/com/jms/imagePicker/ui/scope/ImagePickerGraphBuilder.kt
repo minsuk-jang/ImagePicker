@@ -138,11 +138,15 @@ fun ImagePickerGraphBuilder.PreviewScreen(
  * locked ratio only the corners resize.
  *
  * @param aspectRatios The crop ratios your bars offer, given back as `aspectRatios` in the scope.
+ * @param initialAspectRatio The ratio the crop starts locked to, fitted and centered, for media
+ * not edited before; media edited before keep their crop. To require a ratio, such as 1:1 for a
+ * profile photo, start with it and leave [AspectRatio.Free] out of the ratios your bars offer.
  * @param topBar Drawn above the image, e.g. cancel and done buttons.
  * @param bottomBar Drawn below the image, e.g. rotate, flip and ratio buttons.
  */
 fun ImagePickerGraphBuilder.EditScreen(
     aspectRatios: List<AspectRatio> = AspectRatio.Defaults,
+    initialAspectRatio: AspectRatio = AspectRatio.Free,
     topBar: @Composable EditScreenScope.() -> Unit = {},
     bottomBar: @Composable EditScreenScope.() -> Unit = {},
 ) {
@@ -156,6 +160,7 @@ fun ImagePickerGraphBuilder.EditScreen(
             viewModel = viewModel,
             uri = uri,
             aspectRatios = aspectRatios,
+            initialAspectRatio = initialAspectRatio,
             onClose = { navController.popBackStack() },
             topBar = topBar,
             bottomBar = bottomBar,

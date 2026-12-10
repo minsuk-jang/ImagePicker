@@ -138,3 +138,24 @@ class ExactSizeTest {
         assertEquals(1600 to 1200, exactSize(1600, 1200, 4f / 3))
     }
 }
+
+class StartingEditTest {
+    @Test
+    fun `free start is the untouched image`() {
+        assertEquals(MediaEdit(), startingEdit(null, AspectRatio.Free, 1.5f))
+    }
+
+    @Test
+    fun `initial ratio crops the whole image, centered`() {
+        // A 2:1 image cropped square keeps its middle half.
+        val edit = startingEdit(null, AspectRatio.Square, 2f)
+        assertEquals(AspectRatio.Square, edit.aspectRatio)
+        assertEquals(CropRect(0.25f, 0f, 0.75f, 1f), edit.crop)
+    }
+
+    @Test
+    fun `a saved edit wins over the initial ratio`() {
+        val saved = MediaEdit(rotation = 90, crop = CropRect(0.1f, 0.1f, 0.4f, 0.9f))
+        assertEquals(saved, startingEdit(saved, AspectRatio.Square, 2f))
+    }
+}

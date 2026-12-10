@@ -169,3 +169,17 @@ internal fun CropRect.resized(handle: CropHandle, dx: Float, dy: Float, bounds: 
     val t = if (handle.top) anchorY - h else anchorY
     return CropRect(l, t, l + w, t + h)
 }
+
+/**
+ * The edit a new editing session starts from: [saved] if the media was edited before, so its
+ * crop is kept, otherwise the whole image cropped to [initialRatio], fitted and centered.
+ * [imageAspect] is the upright image's width over height.
+ */
+internal fun startingEdit(saved: MediaEdit?, initialRatio: AspectRatio, imageAspect: Float): MediaEdit {
+    if (saved != null) return saved
+    if (initialRatio.isFree) return MediaEdit()
+    return MediaEdit(
+        aspectRatio = initialRatio,
+        crop = CropRect.Full.fitRatio(normalizedRatio(initialRatio, imageAspect)),
+    )
+}
