@@ -27,11 +27,10 @@ internal fun Modifier.photoGridDragHandler(
     haptics: HapticFeedback,
     autoScrollThreshold: Float,
     onDragStart: (Uri) -> Unit = {},
-    onDrag: (start: Int?, end: Int?) -> Unit = { _, _ -> },
+    onDrag: (start: Uri, end: Uri) -> Unit = { _, _ -> },
     onDragEnd: () -> Unit = {}
 ) = pointerInput(Unit) {
     var initialKey: Uri? = null
-    var initialIndex: Int? = null
     var currentKey: Uri? = null
     var scrollJob: Job? = null
 
@@ -39,7 +38,6 @@ internal fun Modifier.photoGridDragHandler(
         scrollJob?.cancel()
         scrollJob = null
         initialKey = null
-        initialIndex = null
         currentKey = null
         onDragEnd()
     }
@@ -56,14 +54,13 @@ internal fun Modifier.photoGridDragHandler(
                 val key = info.key as? Uri ?: return@detectDragGesturesAfterLongPress
 
                 initialKey = key
-                initialIndex = info.index
                 currentKey = key
                 onDragStart(key)
             },
             onDragCancel = { resetDrag() },
             onDragEnd = { resetDrag() },
             onDrag = { change, _ ->
-                if (initialKey == null) return@detectDragGesturesAfterLongPress
+                val start = initialKey ?: return@detectDragGesturesAfterLongPress
 
                 val speed = autoScrollSpeed(
                     y = change.position.y,
@@ -82,10 +79,11 @@ internal fun Modifier.photoGridDragHandler(
 
                 val info = lazyGridState.gridItemKeyAtPosition(change.position)
                     ?: return@detectDragGesturesAfterLongPress
+                // Headers and the camera cell have no uri key: the drag keeps its last cell.
                 val key = info.key as? Uri ?: return@detectDragGesturesAfterLongPress
 
                 if (currentKey != key) {
-                    onDrag(initialIndex, info.index)
+                    onDrag(start, key)
                     currentKey = key
                 }
             }

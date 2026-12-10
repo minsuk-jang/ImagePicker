@@ -18,6 +18,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +65,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.jms.imagePicker.image.MediaThumbnail
+import com.jms.imagePicker.model.AlbumOptions
+import com.jms.imagePicker.model.AlbumSort
+import com.jms.imagePicker.model.DateUnit
+import com.jms.imagePicker.model.GridConfig
+import com.jms.imagePicker.model.MediaFilter
 import com.jms.imagePicker.ui.ImagePickerNavHost
 import com.jms.imagePicker.ui.ImagePreviewBar
 import com.jms.imagePicker.ui.scope.ImagePickerScreen
@@ -93,11 +100,14 @@ class MainActivity : ComponentActivity() {
                     val permissions = when {
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> arrayOf(
                             Manifest.permission.READ_MEDIA_IMAGES,
+                            Manifest.permission.READ_MEDIA_VIDEO,
                             Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
                         )
 
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
-                            arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(
+                            Manifest.permission.READ_MEDIA_IMAGES,
+                            Manifest.permission.READ_MEDIA_VIDEO
+                        )
 
                         else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
                     }
@@ -121,6 +131,8 @@ class MainActivity : ComponentActivity() {
                         val context = LocalContext.current
                         val state = rememberImagePickerNavHostState(
                             max = 30,
+                            mediaFilter = MediaFilter.All,
+                            albumOptions = AlbumOptions(allAlbumName = "All", sort = AlbumSort.Recent),
                         )
 
                         var expand by remember {
@@ -159,6 +171,17 @@ class MainActivity : ComponentActivity() {
                                             expanded = expand, onDismissRequest = { }) {
                                             albums.forEach {
                                                 DropdownMenuItem(
+                                                    leadingIcon = {
+                                                        it.coverUri?.let { cover ->
+                                                            MediaThumbnail(
+                                                                uri = cover,
+                                                                modifier = Modifier
+                                                                    .size(36.dp)
+                                                                    .clip(RoundedCornerShape(4.dp)),
+                                                                size = 36.dp,
+                                                            )
+                                                        }
+                                                    },
                                                     text = {
                                                         Text(text = "${it.name}(${it.count})")
                                                     },
@@ -222,6 +245,17 @@ class MainActivity : ComponentActivity() {
                                     Toast.makeText(context, "Could not take a photo", Toast.LENGTH_SHORT)
                                         .show()
                                 },
+                                gridConfig = GridConfig(columns = 3, spacing = 3.dp, dateUnit = DateUnit.Day),
+                                dateHeaderContent = { date ->
+                                    Text(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(Color.White)
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        text = "${date.year}.${date.month}.${date.day}",
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                },
                                 cellContent = {
                                     Box(
                                         modifier = Modifier
@@ -249,6 +283,21 @@ class MainActivity : ComponentActivity() {
                                                 )
                                                 Spacer(modifier = Modifier.height(3.dp))
                                             }
+                                        }
+                                        mediaContent.durationMillis?.let { duration ->
+                                            Text(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomEnd)
+                                                    .padding(4.dp)
+                                                    .background(
+                                                        Color.Black.copy(alpha = 0.6f),
+                                                        RoundedCornerShape(4.dp)
+                                                    )
+                                                    .padding(horizontal = 4.dp),
+                                                text = formatDuration(duration),
+                                                fontSize = 11.sp,
+                                                color = Color.White
+                                            )
                                         }
                                         if (mediaContent.selected) {
                                             Column(
@@ -342,4 +391,9 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+private fun formatDuration(millis: Long): String {
+    val totalSeconds = millis / 1000
+    return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 }

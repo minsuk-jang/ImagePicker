@@ -15,6 +15,13 @@ data class MediaContent(
     val album: String?,
     val albumId: String?,
     val mediaType: MediaType = MediaType.Image,
+    /** Length of a video in milliseconds; null for images or when unknown. */
+    val durationMillis: Long? = null,
+    /**
+     * When the media was taken, in milliseconds since the epoch: `DATE_TAKEN`, or when the file
+     * was last modified if it has none. The grid is sorted, and its date headers grouped, by it.
+     */
+    val dateTakenMillis: Long = dateAt * 1000,
     val selectedOrder: Int = Constants.NO_ORDER,
 ) {
     val selected: Boolean get() = selectedOrder != Constants.NO_ORDER

@@ -9,19 +9,20 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.platform.LocalContext
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import com.jms.imagePicker.image.MediaFullImage
 import com.jms.imagePicker.model.MediaContent
 import com.jms.imagePicker.ui.ImagePickerViewModel
 import com.jms.imagePicker.ui.scope.PreviewScreenScope
@@ -34,6 +35,8 @@ internal fun PreviewScaffold(
     state: ImagePickerNavHostState,
     onBack: () -> Unit = {},
     initializeFirstVisibleItemIndex: Int = 0,
+    imageContent: (@Composable (MediaContent) -> Unit)? = null,
+    zoomEnabled: Boolean = true,
     content: @Composable PreviewScreenScope.() -> Unit = {}
 ) {
     val mediaContents = viewModel.mediaContents.collectAsLazyPagingItems()
@@ -60,6 +63,8 @@ internal fun PreviewScaffold(
         PreviewContent(
             mediaContents = mediaContents,
             selectedUris = selectedUris,
+            imageContent = imageContent,
+            zoomEnabled = zoomEnabled,
             initializeFirstVisibleItemIndex = initializeFirstVisibleItemIndex,
         ) {
             val impl: PreviewScreenScope = remember(viewModel, state, it) {
@@ -87,10 +92,13 @@ internal fun PreviewScaffold(
 private fun PreviewContent(
     mediaContents: LazyPagingItems<MediaContent>,
     selectedUris: List<Uri>,
+    imageContent: (@Composable (MediaContent) -> Unit)? = null,
+    zoomEnabled: Boolean = true,
     initializeFirstVisibleItemIndex: Int = 0,
     content: @Composable (MediaContent) -> Unit = {}
 ) {
-    val context = LocalContext.current
+    // Pages zoomed in: the pager does not swipe while the current one is.
+    val zoomedPages = remember { mutableStateMapOf<Int, Boolean>() }
 
     val listState = rememberPagerState(
         initialPage = initializeFirstVisibleItemIndex
@@ -99,21 +107,30 @@ private fun PreviewContent(
     HorizontalPager(
         modifier = Modifier.fillMaxSize(),
         state = listState,
-    ) {
-        mediaContents[it]?.let {
+        userScrollEnabled = zoomedPages[listState.currentPage] != true,
+    ) { page ->
+        val zoomState = rememberZoomState()
+        LaunchedEffect(zoomState) {
+            snapshotFlow { zoomState.isZoomed }.collect { zoomedPages[page] = it }
+        }
+        DisposableEffect(page) { onDispose { zoomedPages.remove(page) } }
+
+        mediaContents[page]?.let {
             Box(
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zoomable(zoomState, enabled = zoomEnabled)
             ) {
-                AsyncImage(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .align(Alignment.Center),
-                    model = ImageRequest.Builder(context)
-                        .data(it.uri)
-                        .build(),
-                    contentDescription = "content",
-                    filterQuality = FilterQuality.High,
-                )
+                if (imageContent != null) {
+                    imageContent(it)
+                } else {
+                    MediaFullImage(
+                        mediaContent = it,
+                        modifier = Modifier
+                            .matchParentSize()
+                            .align(Alignment.Center),
+                    )
+                }
             }
         }
     }

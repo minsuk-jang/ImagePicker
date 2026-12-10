@@ -24,26 +24,18 @@ internal class API29MediaContentManager(
         limit: Int
     ): Cursor? {
         val albumClause = if (albumId != null) " AND ${MediaStore.MediaColumns.BUCKET_ID} = ?" else ""
-        val seekClause = if (seekKey != null) {
-            " AND (${MediaStore.Files.FileColumns.DATE_MODIFIED} < ? OR " +
-                    "(${MediaStore.Files.FileColumns.DATE_MODIFIED} = ? AND ${MediaStore.MediaColumns._ID} < ?))"
-        } else ""
+        val seekClause = if (seekKey != null) " AND ${query.seekClause(seekKey)}" else ""
+""
         val selection = baseSelectionClause + " AND ${MediaStore.MediaColumns.IS_PENDING} = ?" +
                 albumClause + seekClause
         val selectionArgs = baseSelectionArgs.toMutableList().apply {
             add("0")
             albumId?.let { add(it) }
-            seekKey?.let {
-                add(it.dateModified.toString())
-                add(it.dateModified.toString())
-                add(it.id.toString())
-            }
         }.toTypedArray()
 
         val selectionBundle = bundleOf(
             ContentResolver.QUERY_ARG_LIMIT to limit,
-            ContentResolver.QUERY_ARG_SQL_SORT_ORDER to
-                    "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC, ${MediaStore.MediaColumns._ID} DESC",
+            ContentResolver.QUERY_ARG_SQL_SORT_ORDER to query.sortOrder,
             ContentResolver.QUERY_ARG_SQL_SELECTION to selection,
             ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS to selectionArgs
         )
@@ -54,7 +46,8 @@ internal class API29MediaContentManager(
     override fun getAlbumCursor(projection: Array<String>): Cursor? {
         val selectionBundle = bundleOf(
             ContentResolver.QUERY_ARG_SQL_SELECTION to baseSelectionClause,
-            ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS to baseSelectionArgs.toTypedArray()
+            ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS to baseSelectionArgs.toTypedArray(),
+            ContentResolver.QUERY_ARG_SQL_SORT_ORDER to query.sortOrder,
         )
         return context.contentResolver.query(MediaQuery.collectionUri, projection, selectionBundle, null)
     }

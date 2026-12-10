@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -28,10 +30,13 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.jms.imagePicker.capture.CaptureOptions
 import com.jms.imagePicker.capture.rememberCameraCapture
-import com.jms.imagePicker.component.ImageCell
+import com.jms.imagePicker.image.MediaThumbnail
 import com.jms.imagePicker.extensions.photoGridDragHandler
 import com.jms.imagePicker.model.Album
+import com.jms.imagePicker.model.GridConfig
 import com.jms.imagePicker.model.MediaContent
+import com.jms.imagePicker.model.MediaDate
+import kotlinx.coroutines.flow.map
 import com.jms.imagePicker.ui.ImagePickerViewModel
 import com.jms.imagePicker.ui.scope.ImagePickerCellScope
 import com.jms.imagePicker.permission.MediaAccess
@@ -54,14 +59,20 @@ internal fun ImagePickerScaffold(
     cameraContent: (@Composable ImagePickerCameraScope.() -> Unit)? = null,
     captureOptions: CaptureOptions = CaptureOptions(),
     onCaptureError: (Throwable) -> Unit = {},
+    thumbnailContent: (@Composable (MediaContent) -> Unit)? = null,
+    gridConfig: GridConfig = GridConfig(),
+    dateHeaderContent: (@Composable (MediaDate) -> Unit)? = null,
     cellContent: @Composable ImagePickerCellScope.() -> Unit
 ) {
-    val mediaContents = viewModel.mediaContents.collectAsLazyPagingItems()
+    val dateUnit = if (dateHeaderContent != null) gridConfig.dateUnit else null
+    val gridItems = remember(viewModel, dateUnit) {
+        viewModel.mediaContents.map { it.toGridItems(dateUnit) }
+    }.collectAsLazyPagingItems()
     val mediaAccess = rememberMediaAccess(
         mediaTypes = viewModel.mediaTypes,
         onAccessChanged = {
             viewModel.refresh()
-            mediaContents.refresh()
+            gridItems.refresh()
         }
     )
     val selectedImages by viewModel.selectedMediaContents.collectAsState()
@@ -131,9 +142,12 @@ internal fun ImagePickerScaffold(
         }
 
         ImagePickerContent(
-            mediaContents = mediaContents,
+            gridItems = gridItems,
+            gridConfig = gridConfig,
+            dateHeaderContent = dateHeaderContent,
             selectedUris = currentSelectedUris,
             headerContent = cameraContent?.let { content -> { cameraScopeImpl.content() } },
+            thumbnailContent = thumbnailContent,
             onDragStart = {
                 viewModel.startDrag(uri = it)
             },
@@ -160,9 +174,11 @@ internal fun ImagePickerScaffold(
                         }
 
                         override fun onNavigateToPreviewScreen(mediaContent: MediaContent) {
-                            val index =
-                                mediaContents.itemSnapshotList.indexOfFirst { it?.uri == mediaContent.uri }
-                                    .coerceAtLeast(0)
+                            // The preview pages through the media alone, without headers.
+                            val index = gridItems.itemSnapshotList.items
+                                .filterIsInstance<GridItem.Media>()
+                                .indexOfFirst { it.content.uri == mediaContent.uri }
+                                .coerceAtLeast(0)
                             onNavigateToPreview(index)
                         }
                     }
@@ -178,17 +194,18 @@ internal fun ImagePickerScaffold(
 @Composable
 internal fun ImagePickerContent(
     modifier: Modifier = Modifier,
-    mediaContents: LazyPagingItems<MediaContent>,
+    gridItems: LazyPagingItems<GridItem>,
     selectedUris: State<List<Uri>>,
     onDragStart: (Uri) -> Unit,
-    onDrag: (start: Int?, end: Int?, List<MediaContent>) -> Unit,
+    onDrag: (start: Uri, end: Uri, List<MediaContent>) -> Unit,
     onDragEnd: () -> Unit = {},
+    gridConfig: GridConfig = GridConfig(),
     headerContent: (@Composable () -> Unit)? = null,
+    dateHeaderContent: (@Composable (MediaDate) -> Unit)? = null,
+    thumbnailContent: (@Composable (MediaContent) -> Unit)? = null,
     cellContent: @Composable (MediaContent) -> Unit
 ) {
-    // Cells before the media (the camera cell): grid indexes are shifted by this much.
     // Read through State: the drag handler's pointerInput is created once and outlives recompositions.
-    val headerCount by rememberUpdatedState(if (headerContent != null) 1 else 0)
     val currentOnDragStart by rememberUpdatedState(onDragStart)
     val currentOnDrag by rememberUpdatedState(onDrag)
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
@@ -200,9 +217,9 @@ internal fun ImagePickerContent(
     var dragSelecting by remember { mutableStateOf(false) }
     val autoScrollThreshold = with(LocalDensity.current) { 15.dp.toPx() }
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val width = remember { screenWidthDp / 3 }
+    val cellSize = (screenWidthDp / gridConfig.columns).dp
 
-    if (mediaContents.loadState.refresh is LoadState.Loading) return
+    if (gridItems.loadState.refresh is LoadState.Loading) return
 
     LazyVerticalGrid(
         modifier = modifier
@@ -216,11 +233,10 @@ internal fun ImagePickerContent(
                     currentOnDragStart(it)
                 },
                 onDrag = { start, end ->
-                    currentOnDrag(
-                        start?.minus(headerCount),
-                        end?.minus(headerCount),
-                        mediaContents.itemSnapshotList.items
-                    )
+                    val media = gridItems.itemSnapshotList.items
+                        .filterIsInstance<GridItem.Media>()
+                        .map { it.content }
+                    currentOnDrag(start, end, media)
                 },
                 onDragEnd = {
                     dragSelecting = false
@@ -229,9 +245,9 @@ internal fun ImagePickerContent(
             ),
         state = gridState,
         userScrollEnabled = !dragSelecting,
-        columns = GridCells.Fixed(3),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        columns = GridCells.Fixed(gridConfig.columns),
+        verticalArrangement = Arrangement.spacedBy(gridConfig.spacing),
+        horizontalArrangement = Arrangement.spacedBy(gridConfig.spacing),
     ) {
         if (headerContent != null) {
             item(key = CAMERA_CELL_KEY, contentType = CAMERA_CELL_KEY) {
@@ -241,28 +257,79 @@ internal fun ImagePickerContent(
             }
         }
 
-        items(
-            count = mediaContents.itemCount,
-            key = mediaContents.itemKey { it.uri }
-        ) { index ->
-            mediaContents[index]?.let { rawContent ->
-                val uris = selectedUris.value
-                val order = uris.indexOf(rawContent.uri)
-                val mediaContent = rawContent.copy(selectedOrder = order)
-                Box(
-                    modifier = Modifier.aspectRatio(1f)
-                ) {
-                    ImageCell(
-                        modifier = Modifier.fillMaxSize(),
-                        cellDp = width.dp,
-                        mediaContent = mediaContent,
-                    )
-
-                    cellContent(mediaContent)
+        if (dateHeaderContent == null) {
+            // No headers: every cell is a media, so one items() block is enough.
+            items(
+                count = gridItems.itemCount,
+                key = gridItems.itemKey { it.key },
+                contentType = { MEDIA_CONTENT_TYPE },
+            ) { index ->
+                (gridItems[index] as? GridItem.Media)?.let {
+                    MediaCell(it.content, selectedUris, cellSize, thumbnailContent, cellContent)
                 }
+            }
+            return@LazyVerticalGrid
+        }
+
+        // With headers each cell is declared on its own, since a header spans the row or sticks.
+        // peek() reads the loaded item without asking for more pages; the cell's content asks.
+        for (index in 0 until gridItems.itemCount) {
+            when (val item = gridItems.peek(index)) {
+                is GridItem.Header -> {
+                    val header: @Composable () -> Unit = {
+                        // Fetching the header loads pages around it, as a cell would.
+                        val date = (gridItems[index] as? GridItem.Header)?.date ?: item.date
+                        dateHeaderContent(date)
+                    }
+                    if (gridConfig.stickyDateHeader) {
+                        stickyHeader(key = item.key, contentType = HEADER_CONTENT_TYPE) { header() }
+                    } else {
+                        item(
+                            key = item.key,
+                            span = { GridItemSpan(maxLineSpan) },
+                            contentType = HEADER_CONTENT_TYPE,
+                        ) { header() }
+                    }
+                }
+
+                is GridItem.Media -> item(key = item.key, contentType = MEDIA_CONTENT_TYPE) {
+                    val content = (gridItems[index] as? GridItem.Media)?.content ?: item.content
+                    MediaCell(content, selectedUris, cellSize, thumbnailContent, cellContent)
+                }
+
+                null -> Unit
             }
         }
     }
 }
 
+@Composable
+private fun MediaCell(
+    rawContent: MediaContent,
+    selectedUris: State<List<Uri>>,
+    cellSize: Dp,
+    thumbnailContent: (@Composable (MediaContent) -> Unit)?,
+    cellContent: @Composable (MediaContent) -> Unit,
+) {
+    val order = selectedUris.value.indexOf(rawContent.uri)
+    val mediaContent = rawContent.copy(selectedOrder = order)
+    Box(
+        modifier = Modifier.aspectRatio(1f)
+    ) {
+        if (thumbnailContent != null) {
+            thumbnailContent(mediaContent)
+        } else {
+            MediaThumbnail(
+                mediaContent = mediaContent,
+                modifier = Modifier.fillMaxSize(),
+                size = cellSize,
+            )
+        }
+
+        cellContent(mediaContent)
+    }
+}
+
 private const val CAMERA_CELL_KEY = "image_picker_camera_cell"
+private const val HEADER_CONTENT_TYPE = "image_picker_date_header"
+private const val MEDIA_CONTENT_TYPE = "image_picker_media"

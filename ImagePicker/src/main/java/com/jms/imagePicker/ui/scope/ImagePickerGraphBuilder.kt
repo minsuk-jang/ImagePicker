@@ -10,6 +10,9 @@ import com.jms.imagePicker.ui.Route
 import com.jms.imagePicker.ui.picker.ImagePickerScaffold
 import com.jms.imagePicker.ui.preview.PreviewScaffold
 import com.jms.imagePicker.capture.CaptureOptions
+import com.jms.imagePicker.model.GridConfig
+import com.jms.imagePicker.model.MediaContent
+import com.jms.imagePicker.model.MediaDate
 import com.jms.imagePicker.ui.scope.picker.ImagePickerAlbumScope
 import com.jms.imagePicker.ui.scope.picker.ImagePickerCameraScope
 import com.jms.imagePicker.ui.scope.picker.ImagePickerLimitedAccessScope
@@ -31,6 +34,13 @@ interface ImagePickerGraphBuilder
  * @param captureOptions: How photos taken from the camera cell are saved and selected.
  * @param onCaptureError: Called when a photo could not be taken or saved, for example when
  * there is no camera app or a permission is denied.
+ * @param thumbnailContent: Draws the media of each cell, under [cellContent]. Null, the default,
+ * draws MediaStore thumbnails with no extra dependency; pass your own to use an image loader
+ * such as Coil or Glide.
+ * @param gridConfig: Columns, spacing and date grouping of the grid.
+ * @param dateHeaderContent: Draws a header above the media of each date, grouped by
+ * [GridConfig.dateUnit] in the device's time zone. Null, the default, shows no headers. The date
+ * is when the media was taken, or last modified if that is unknown: the grid's own order.
  * @param cellContent: A composable for rendering each image cell in the grid.
  */
 fun ImagePickerGraphBuilder.ImagePickerScreen(
@@ -40,6 +50,9 @@ fun ImagePickerGraphBuilder.ImagePickerScreen(
     cameraContent: (@Composable ImagePickerCameraScope.() -> Unit)? = null,
     captureOptions: CaptureOptions = CaptureOptions(),
     onCaptureError: (Throwable) -> Unit = {},
+    thumbnailContent: (@Composable (MediaContent) -> Unit)? = null,
+    gridConfig: GridConfig = GridConfig(),
+    dateHeaderContent: (@Composable (MediaDate) -> Unit)? = null,
     cellContent: @Composable ImagePickerCellScope.() -> Unit = {}
 ) {
     this as? ImagePickerGraphContext
@@ -56,6 +69,9 @@ fun ImagePickerGraphBuilder.ImagePickerScreen(
             cameraContent = cameraContent,
             captureOptions = captureOptions,
             onCaptureError = onCaptureError,
+            thumbnailContent = thumbnailContent,
+            gridConfig = gridConfig,
+            dateHeaderContent = dateHeaderContent,
             state = state,
             cellContent = cellContent,
             onNavigateToPreview = {
@@ -74,9 +90,15 @@ fun ImagePickerGraphBuilder.ImagePickerScreen(
 /**
  * Displays the full preview screen for selected media.
  *
+ * @param imageContent Draws each page's media. Null, the default, decodes the image with no
+ * extra dependency; pass your own to use an image loader such as Coil or Glide.
+ * @param zoomEnabled Pinch to zoom, drag to pan and double tap to zoom each page. Paging is
+ * paused while a page is zoomed in; double tap or pinch out to page again.
  * @param content A composable for customizing the preview UI layout.
  */
 fun ImagePickerGraphBuilder.PreviewScreen(
+    imageContent: (@Composable (MediaContent) -> Unit)? = null,
+    zoomEnabled: Boolean = true,
     content: @Composable PreviewScreenScope.() -> Unit = { }
 ){
     this as? ImagePickerGraphContext ?: error("ImagePickerGraphBuilder is not ImagePickerGraphContext")
@@ -94,6 +116,8 @@ fun ImagePickerGraphBuilder.PreviewScreen(
             viewModel = viewModel,
             state = state,
             initializeFirstVisibleItemIndex = initializeFirstVisibleItemIndex,
+            imageContent = imageContent,
+            zoomEnabled = zoomEnabled,
             onBack = { navController.popBackStack() },
             content = content
         )

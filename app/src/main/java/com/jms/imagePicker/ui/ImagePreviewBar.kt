@@ -34,10 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import coil.compose.AsyncImage
-import coil.request.CachePolicy
-import coil.request.ImageRequest
-import coil.size.Scale
+import com.jms.imagePicker.image.MediaThumbnail
 import com.jms.imagePicker.model.MediaContent
 import java.util.Collections.emptyList
 import kotlin.math.abs
@@ -54,7 +51,6 @@ internal fun ImagePreviewBar(
     onClick: (MediaContent) -> Unit = {},
     onMove: (from: Int, to: Int) -> Unit = { _, _ -> },
 ) {
-    val context = LocalContext.current
     val listState = rememberLazyListState()
     val currentMediaContents by rememberUpdatedState(mediaContents)
     val currentOnMove by rememberUpdatedState(onMove)
@@ -116,21 +112,10 @@ internal fun ImagePreviewBar(
                         else Modifier.animateItem()
                     )
             ) {
-                val request = remember(item.uri) {
-                    ImageRequest.Builder(context)
-                        .scale(Scale.FILL)
-                        .memoryCachePolicy(CachePolicy.WRITE_ONLY)
-                        .diskCachePolicy(CachePolicy.READ_ONLY)
-                        .networkCachePolicy(CachePolicy.DISABLED)
-                        .data(item.uri)
-                        .build()
-                }
-
-                AsyncImage(
+                MediaThumbnail(
+                    mediaContent = item,
                     modifier = Modifier.matchParentSize(),
-                    model = request,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                    size = 54.dp,
                 )
 
                 Box(

@@ -36,6 +36,11 @@ It uses a declarative DSL structure to define screens within a navigation graph,
 - **Selection limit feedback** — Get a callback when the user tries to select more than `max`
 - **Camera cell** — Take a photo from the grid; it is saved to the gallery and selected
 - **Android 14 partial access** — A slot shown while the user granted access to some photos only
+- **Images and videos** — Choose what to show with `MediaFilter`; videos carry their duration
+- **No image-loading dependency** — Thumbnails and previews use platform APIs; plug in Coil or Glide if you prefer
+- **Grid layout and date headers** — Set columns and spacing; group media under (sticky) date headers
+- **Pinch to zoom** — Zoom, pan and double tap in the preview
+- **Album options** — Name the all-media album, sort albums, and show their cover
 
 ---
 
@@ -72,6 +77,12 @@ Add the appropriate permissions to your `AndroidManifest.xml` based on the targe
 ```
 
 > You should request these permissions at runtime before launching `ImagePickerNavHost`.
+
+To show videos (see [`MediaFilter`](#mediafilter)), also declare and request `READ_MEDIA_VIDEO` on API 33+:
+
+```xml
+<uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+```
 
 ### Android 14+: partial access (optional)
 
@@ -315,8 +326,7 @@ cellContent = {
             .fillMaxSize()
             .clickable { onSelect() }
     ) {
-        AsyncImage(model = mediaContent.uri, contentDescription = null)
-
+        // The thumbnail is drawn under this slot: draw only what goes on top of it.
         if (mediaContent.selected) {
             Text(
                 text = "${mediaContent.selectedOrder + 1}",
@@ -326,6 +336,53 @@ cellContent = {
     }
 }
 ```
+
+### Grid options of `ImagePickerScreen`
+
+| Parameter           | Description |
+|---------------------|-------------|
+| `gridConfig`        | `GridConfig(columns = 3, spacing = 3.dp, dateUnit = DateUnit.Day, stickyDateHeader = true)` |
+| `dateHeaderContent` | `@Composable (MediaDate) -> Unit`. Draws a header above the media of each date. `null` (default) shows none. |
+| `thumbnailContent`  | `@Composable (MediaContent) -> Unit`. Draws each cell's media under `cellContent`. `null` (default) draws MediaStore thumbnails. |
+
+Media are sorted by when they were taken (`DATE_TAKEN`), or when the file was last modified if that is
+unknown, and the headers group by the same date in the device's time zone. `MediaDate` has `year`,
+`month` (1–12) and `day`; with `DateUnit.Month` the day is always 1.
+
+```kotlin
+ImagePickerScreen(
+    gridConfig = GridConfig(columns = 4, spacing = 2.dp, dateUnit = DateUnit.Day),
+    dateHeaderContent = { date ->
+        Text(
+            text = "${date.year}.${date.month}.${date.day}",
+            modifier = Modifier.fillMaxWidth().background(Color.White).padding(12.dp)
+        )
+    },
+    cellContent = { ... }
+)
+```
+
+### Using your own image loader
+
+The library has no image-loading dependency: the grid draws MediaStore thumbnails (images and videos)
+and the preview decodes the image at screen size. To use Coil, Glide or anything else instead:
+
+```kotlin
+ImagePickerScreen(
+    thumbnailContent = { media ->
+        AsyncImage(model = media.uri, contentDescription = null, contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize())
+    },
+    cellContent = { ... }
+)
+PreviewScreen(
+    imageContent = { media -> AsyncImage(model = media.uri, contentDescription = null,
+        modifier = Modifier.fillMaxSize()) }
+) { ... }
+```
+
+`MediaThumbnail(mediaContent)` and `MediaThumbnail(uri)` draw the same thumbnails anywhere else,
+such as in your preview bar or for an album's `coverUri`.
 
 ---
 
@@ -338,6 +395,11 @@ Renders the full-screen swipeable preview. The scope provides:
 | `mediaContent: MediaContent`                     | The currently visible media item             |
 | `onBack()`                                       | Navigate back to the picker screen           |
 | `onToggleSelection(mediaContent: MediaContent)`  | Select or deselect the current item          |
+
+| Parameter      | Description |
+|----------------|-------------|
+| `imageContent` | Draws each page's media. `null` (default) decodes it with platform APIs. |
+| `zoomEnabled`  | Pinch to zoom, drag to pan and double tap to zoom (default `true`). Paging pauses while a page is zoomed in. |
 
 > **Note:** `PreviewScreen` must be explicitly declared inside `ImagePickerNavHost`.  
 > Omitting it while calling `onNavigateToPreviewScreen()` from a cell will cause a runtime crash.
@@ -354,6 +416,8 @@ Renders the full-screen swipeable preview. The scope provides:
 |-----------|-------------------------------------------------------|
 | `max`     | Maximum number of media items that can be selected    |
 | `initialSelection` | Uris to show as already selected, e.g. an earlier result. Missing items are dropped; only the first `max` are kept. |
+| `mediaFilter` | Which media to show. See [`MediaFilter`](#mediafilter). Default: images without GIFs. |
+| `albumOptions` | `AlbumOptions(allAlbumName = "total", sort = AlbumSort.Recent)`. Name of the all-media album, and album order: `Recent`, `Name` or `Count`. |
 
 ### Properties
 
@@ -381,6 +445,21 @@ val state = rememberImagePickerNavHostState(
     initialSelection = previouslySelectedUris,
 )
 ```
+
+### MediaFilter
+
+```kotlin
+MediaFilter(
+    mediaTypes = setOf(MediaType.Image, MediaType.Video),
+    excludeMimeTypes = setOf("image/gif"),
+    includeMimeTypes = emptySet(),        // if not empty, only these MIME types
+    maxVideoDurationMillis = 60_000L,     // only videos up to a minute
+)
+// Presets: MediaFilter.ImageOnly (default), MediaFilter.VideoOnly, MediaFilter.All
+```
+
+Video items have `mediaType == MediaType.Video` and `durationMillis`. Albums have `coverUri`, the newest
+media in them; the album with `id == null` holds all media.
 
 ---
 
