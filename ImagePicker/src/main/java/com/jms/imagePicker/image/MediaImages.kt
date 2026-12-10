@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.jms.imagePicker.edit.MediaEdit
+import com.jms.imagePicker.edit.aspect
 import com.jms.imagePicker.edit.edited
 import com.jms.imagePicker.model.Album
 import com.jms.imagePicker.model.MediaContent
@@ -83,23 +84,29 @@ internal fun MediaFullImage(
     onAspectRatio: (Float) -> Unit = {},
 ) {
     val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val maxSizePx = with(LocalDensity.current) {
-        max(configuration.screenWidthDp, configuration.screenHeightDp).dp.roundToPx()
-    }
+    val maxSizePx = rememberScreenSizePx()
     val bitmap by produceState<Bitmap?>(null, mediaContent.uri, maxSizePx) {
         value = withContext(Dispatchers.IO) {
             MediaBitmapLoader.loadImage(context, mediaContent, maxSizePx)
         }
     }
     val shown = remember(bitmap, mediaContent.edit) { bitmap?.edited(mediaContent.edit) }
-    LaunchedEffect(shown) { shown?.let { onAspectRatio(it.width.toFloat() / it.height) } }
+    LaunchedEffect(shown) { shown?.let { onAspectRatio(it.aspect) } }
     BitmapImage(
         bitmap = shown,
         contentScale = ContentScale.Fit,
         filterQuality = FilterQuality.High,
         modifier = modifier,
     )
+}
+
+/** The screen's longer side in pixels: large enough to load a full-screen image sharp. */
+@Composable
+internal fun rememberScreenSizePx(): Int {
+    val configuration = LocalConfiguration.current
+    return with(LocalDensity.current) {
+        max(configuration.screenWidthDp, configuration.screenHeightDp).dp.roundToPx()
+    }
 }
 
 @Composable

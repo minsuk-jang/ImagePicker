@@ -171,15 +171,17 @@ internal fun CropRect.resized(handle: CropHandle, dx: Float, dy: Float, bounds: 
 }
 
 /**
- * The edit a new editing session starts from: [saved] if the media was edited before, so its
- * crop is kept, otherwise the whole image cropped to [initialRatio], fitted and centered.
- * [imageAspect] is the upright image's width over height.
+ * The edit of a media not edited before: the whole image, cropped to [initialRatio] if it is
+ * not free. [imageAspect] is the upright image's width over height.
  */
-internal fun startingEdit(saved: MediaEdit?, initialRatio: AspectRatio, imageAspect: Float): MediaEdit {
-    if (saved != null) return saved
-    if (initialRatio.isFree) return MediaEdit()
-    return MediaEdit(
-        aspectRatio = initialRatio,
-        crop = CropRect.Full.fitRatio(normalizedRatio(initialRatio, imageAspect)),
-    )
-}
+internal fun startingEdit(initialRatio: AspectRatio, imageAspect: Float): MediaEdit =
+    MediaEdit().withAspectRatio(initialRatio, imageAspect)
+
+/**
+ * The edit locked to [ratio], with the largest such crop fitted and centered in the image;
+ * freeing the ratio keeps the crop. [imageAspect] is the shown image's width over height.
+ */
+internal fun MediaEdit.withAspectRatio(ratio: AspectRatio, imageAspect: Float): MediaEdit = copy(
+    aspectRatio = ratio,
+    crop = if (ratio.isFree) crop else CropRect.Full.fitRatio(normalizedRatio(ratio, imageAspect)),
+)

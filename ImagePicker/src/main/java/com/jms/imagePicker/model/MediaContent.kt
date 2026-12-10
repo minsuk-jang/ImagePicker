@@ -29,3 +29,12 @@ data class MediaContent(
 ) {
     val selected: Boolean get() = selectedOrder != Constants.NO_ORDER
 }
+
+/**
+ * This media with the picker's state for it: its place in [selectedUris] and its edit.
+ * Paging items carry neither, so each place that shows them adds it.
+ */
+internal fun MediaContent.withPickerState(
+    selectedUris: List<Uri>,
+    edits: Map<Uri, MediaEdit>,
+): MediaContent = copy(selectedOrder = selectedUris.indexOf(uri), edit = edits[uri])

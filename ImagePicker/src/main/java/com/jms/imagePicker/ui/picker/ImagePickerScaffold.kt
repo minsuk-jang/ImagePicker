@@ -14,10 +14,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -30,24 +30,25 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.jms.imagePicker.capture.CaptureOptions
 import com.jms.imagePicker.capture.rememberCameraCapture
-import com.jms.imagePicker.image.MediaThumbnail
-import com.jms.imagePicker.extensions.photoGridDragHandler
 import com.jms.imagePicker.edit.MediaEdit
+import com.jms.imagePicker.extensions.photoGridDragHandler
+import com.jms.imagePicker.image.MediaThumbnail
 import com.jms.imagePicker.model.Album
 import com.jms.imagePicker.model.GridConfig
 import com.jms.imagePicker.model.MediaContent
 import com.jms.imagePicker.model.MediaDate
-import kotlinx.coroutines.flow.map
-import com.jms.imagePicker.ui.ImagePickerViewModel
-import com.jms.imagePicker.ui.scope.ImagePickerCellScope
+import com.jms.imagePicker.model.withPickerState
 import com.jms.imagePicker.permission.MediaAccess
 import com.jms.imagePicker.permission.rememberMediaAccess
+import com.jms.imagePicker.ui.ImagePickerViewModel
+import com.jms.imagePicker.ui.scope.ImagePickerCellScope
 import com.jms.imagePicker.ui.scope.picker.ImagePickerAlbumScope
 import com.jms.imagePicker.ui.scope.picker.ImagePickerCameraScope
 import com.jms.imagePicker.ui.scope.picker.ImagePickerLimitedAccessScope
 import com.jms.imagePicker.ui.scope.picker.ImagePickerPreviewScope
 import com.jms.imagePicker.ui.state.ImagePickerNavHostState
 import com.jms.imagePicker.ui.state.rememberImagePickerNavHostState
+import kotlinx.coroutines.flow.map
 
 @Composable
 internal fun ImagePickerScaffold(
@@ -183,9 +184,8 @@ internal fun ImagePickerScaffold(
 
                         override fun onNavigateToPreviewScreen(mediaContent: MediaContent) {
                             // The preview pages through the media alone, without headers.
-                            val index = gridItems.itemSnapshotList.items
-                                .filterIsInstance<GridItem.Media>()
-                                .indexOfFirst { it.content.uri == mediaContent.uri }
+                            val index = gridItems.loadedMedia()
+                                .indexOfFirst { it.uri == mediaContent.uri }
                                 .coerceAtLeast(0)
                             onNavigateToPreview(index)
                         }
@@ -241,12 +241,7 @@ internal fun ImagePickerContent(
                     dragSelecting = true
                     currentOnDragStart(it)
                 },
-                onDrag = { start, end ->
-                    val media = gridItems.itemSnapshotList.items
-                        .filterIsInstance<GridItem.Media>()
-                        .map { it.content }
-                    currentOnDrag(start, end, media)
-                },
+                onDrag = { start, end -> currentOnDrag(start, end, gridItems.loadedMedia()) },
                 onDragEnd = {
                     dragSelecting = false
                     currentOnDragEnd()
@@ -321,8 +316,7 @@ private fun MediaCell(
     thumbnailContent: (@Composable (MediaContent) -> Unit)?,
     cellContent: @Composable (MediaContent) -> Unit,
 ) {
-    val order = selectedUris.value.indexOf(rawContent.uri)
-    val mediaContent = rawContent.copy(selectedOrder = order, edit = edits.value[rawContent.uri])
+    val mediaContent = rawContent.withPickerState(selectedUris.value, edits.value)
     Box(
         modifier = Modifier.aspectRatio(1f)
     ) {
