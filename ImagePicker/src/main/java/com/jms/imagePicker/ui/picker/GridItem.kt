@@ -1,6 +1,7 @@
 package com.jms.imagePicker.ui.picker
 
 import androidx.paging.PagingData
+import androidx.paging.compose.LazyPagingItems
 import androidx.paging.insertSeparators
 import androidx.paging.map
 import com.jms.imagePicker.model.DateUnit
@@ -21,6 +22,10 @@ internal sealed interface GridItem {
         override val key: Any get() = content.uri
     }
 }
+
+/** The media loaded so far, in grid order, without the headers. */
+internal fun LazyPagingItems<GridItem>.loadedMedia(): List<MediaContent> =
+    itemSnapshotList.items.filterIsInstance<GridItem.Media>().map { it.content }
 
 /**
  * The grid's cells: the media, with a header before the first media of each date when

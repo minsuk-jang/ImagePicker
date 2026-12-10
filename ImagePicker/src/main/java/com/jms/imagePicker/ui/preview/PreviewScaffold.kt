@@ -11,11 +11,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,6 +25,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import com.jms.imagePicker.edit.MediaEdit
 import com.jms.imagePicker.image.MediaFullImage
 import com.jms.imagePicker.model.MediaContent
+import com.jms.imagePicker.model.withPickerState
 import com.jms.imagePicker.ui.ImagePickerViewModel
 import com.jms.imagePicker.ui.scope.PreviewScreenScope
 import com.jms.imagePicker.ui.state.ImagePickerNavHostState
@@ -147,8 +148,5 @@ private fun PreviewContent(
     }
 
 
-    // Paging items carry no selection: add it, as the grid does, so the slot sees `selected`.
-    mediaContents[listState.currentPage]?.let {
-        content(it.copy(selectedOrder = selectedUris.indexOf(it.uri), edit = edits[it.uri]))
-    }
+    mediaContents[listState.currentPage]?.let { content(it.withPickerState(selectedUris, edits)) }
 }

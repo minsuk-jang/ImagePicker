@@ -14,35 +14,30 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import com.jms.imagePicker.edit.AspectRatio
-import com.jms.imagePicker.edit.CropRect
 import com.jms.imagePicker.edit.MediaEdit
-import com.jms.imagePicker.edit.fitRatio
+import com.jms.imagePicker.edit.aspect
 import com.jms.imagePicker.edit.flipped
 import com.jms.imagePicker.edit.normalizedRatio
 import com.jms.imagePicker.edit.orientation
 import com.jms.imagePicker.edit.rotated
 import com.jms.imagePicker.edit.startingEdit
 import com.jms.imagePicker.edit.transformed
+import com.jms.imagePicker.edit.withAspectRatio
 import com.jms.imagePicker.image.MediaBitmapLoader
+import com.jms.imagePicker.image.rememberScreenSizePx
 import com.jms.imagePicker.model.MediaContent
 import com.jms.imagePicker.ui.ImagePickerViewModel
 import com.jms.imagePicker.ui.scope.EditScreenScope
-import com.jms.imagePicker.ui.state.restoreEdit
-import com.jms.imagePicker.ui.state.saveEdit
+import com.jms.imagePicker.ui.state.MediaEditSaver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.math.max
 
 @Composable
 internal fun EditScaffold(
@@ -55,33 +50,34 @@ internal fun EditScaffold(
     bottomBar: @Composable EditScreenScope.() -> Unit,
 ) {
     val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val maxSizePx = with(LocalDensity.current) {
-        max(configuration.screenWidthDp, configuration.screenHeightDp).dp.roundToPx()
+    val maxSizePx = rememberScreenSizePx()
+    val saved = remember(uri) { viewModel.edits.value[uri] }
+
+    // The edit so far: what was saved for the media, or its starting edit once the image is in.
+    var working by rememberSaveable(uri, stateSaver = MediaEditSaver) {
+        mutableStateOf(saved ?: MediaEdit())
+    }
+    // Whether the starting edit still waits for the image's size, to fit the initial ratio.
+    var started by rememberSaveable(uri) {
+        mutableStateOf(saved != null || initialAspectRatio.isFree)
     }
 
     val mediaContent by produceState<MediaContent?>(null, uri) {
         value = viewModel.mediaContentOf(uri)
     }
     // The upright image, unedited: each edit is drawn from it.
-    var working by rememberSaveable(uri, stateSaver = EditSaver) {
-        mutableStateOf(viewModel.edits.value[uri] ?: MediaEdit())
-    }
-    // Whether the starting edit still waits for the image's size, to fit the initial ratio.
-    var started by rememberSaveable(uri) {
-        mutableStateOf(viewModel.edits.value[uri] != null || initialAspectRatio.isFree)
-    }
-
     val upright by produceState<Bitmap?>(null, mediaContent, maxSizePx) {
         val media = mediaContent ?: return@produceState
         val bitmap = withContext(Dispatchers.IO) { MediaBitmapLoader.loadImage(context, media, maxSizePx) }
         // Fit the initial ratio before the image is first drawn, so the frame never jumps.
         if (bitmap != null && !started) {
-            working = startingEdit(null, initialAspectRatio, bitmap.width.toFloat() / bitmap.height)
+            working = startingEdit(initialAspectRatio, bitmap.aspect)
             started = true
         }
         value = bitmap
     }
+    // The upright image turned and flipped as edited, and cropped on screen by the frame.
+    val shown = remember(upright, working.orientation) { upright?.transformed(working.orientation) }
 
     BackHandler { onClose() }
 
@@ -90,49 +86,21 @@ internal fun EditScaffold(
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        val media = mediaContent
-        val source = upright
-        val shown = remember(source, working.rotation, working.flipHorizontal) {
-            source?.transformed(working.orientation)
-        }
-        val scope = media?.let {
-            remember(it, working, shown, source) {
-                val imageAspect = shown?.let { b -> b.width.toFloat() / b.height } ?: 1f
-                object : EditScreenScope {
-                    override val mediaContent: MediaContent get() = it
-                    override val edit: MediaEdit get() = working
-                    override val aspectRatios: List<AspectRatio> get() = aspectRatios
-
-                    override fun rotate(clockwise: Boolean) {
-                        working = working.rotated(clockwise)
-                    }
-
-                    override fun flipHorizontal() {
-                        working = working.flipped()
-                    }
-
-                    override fun setAspectRatio(ratio: AspectRatio) {
-                        working = working.copy(
-                            aspectRatio = ratio,
-                            crop = if (ratio.isFree) working.crop
-                            else CropRect.Full.fitRatio(normalizedRatio(ratio, imageAspect)),
-                        )
-                    }
-
-                    override fun reset() {
-                        val aspect = source?.let { b -> b.width.toFloat() / b.height } ?: 1f
-                        working = startingEdit(null, initialAspectRatio, aspect)
-                    }
-
-                    override fun onDone() {
+        val scope = mediaContent?.let { media ->
+            remember(media, working, shown, upright) {
+                EditScope(
+                    mediaContent = media,
+                    edit = working,
+                    aspectRatios = aspectRatios,
+                    onEdit = { working = it },
+                    shownAspect = shown?.aspect ?: 1f,
+                    reset = { startingEdit(initialAspectRatio, upright?.aspect ?: 1f) },
+                    onDone = {
                         viewModel.applyEdit(uri, working)
                         onClose()
-                    }
-
-                    override fun onCancel() {
-                        onClose()
-                    }
-                }
+                    },
+                    onCancel = onClose,
+                )
             }
         }
 
@@ -143,14 +111,14 @@ internal fun EditScaffold(
                 .weight(1f),
             contentAlignment = Alignment.Center,
         ) {
-            if (shown == null) {
+            val image = shown
+            if (image == null) {
                 CircularProgressIndicator(color = Color.LightGray)
             } else {
-                val imageAspect = shown.width.toFloat() / shown.height
                 CropArea(
-                    bitmap = shown,
+                    bitmap = image,
                     crop = working.crop,
-                    ratio = normalizedRatio(working.aspectRatio, imageAspect),
+                    ratio = normalizedRatio(working.aspectRatio, image.aspect),
                     onCropChange = { working = working.copy(crop = it) },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -160,10 +128,26 @@ internal fun EditScaffold(
     }
 }
 
-private val EditSaver: Saver<MediaEdit, Any> = Saver(
-    save = { saveEdit(Uri.EMPTY, it) },
-    restore = {
-        @Suppress("UNCHECKED_CAST")
-        restoreEdit(it as List<Any>).second
-    },
-)
+/** The bars' view of the edit: each change goes to [onEdit]. */
+private class EditScope(
+    override val mediaContent: MediaContent,
+    override val edit: MediaEdit,
+    override val aspectRatios: List<AspectRatio>,
+    private val onEdit: (MediaEdit) -> Unit,
+    private val shownAspect: Float,
+    private val reset: () -> MediaEdit,
+    private val onDone: () -> Unit,
+    private val onCancel: () -> Unit,
+) : EditScreenScope {
+    override fun rotate(clockwise: Boolean) = onEdit(edit.rotated(clockwise))
+
+    override fun flipHorizontal() = onEdit(edit.flipped())
+
+    override fun setAspectRatio(ratio: AspectRatio) = onEdit(edit.withAspectRatio(ratio, shownAspect))
+
+    override fun reset() = onEdit(reset.invoke())
+
+    override fun onDone() = onDone.invoke()
+
+    override fun onCancel() = onCancel.invoke()
+}

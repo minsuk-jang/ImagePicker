@@ -19,18 +19,18 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
 
@@ -245,7 +245,6 @@ internal class ImagePickerViewModel(
         }
     }
 
-    /** Reports the limit once per drag gesture, not once per cell crossed. */
     /**
      * Saves [edit] for [uri], or clears it when it changes nothing, and selects the media if it
      * is not yet: editing is a way of choosing it.
@@ -261,6 +260,7 @@ internal class ImagePickerViewModel(
             .getOrNull()?.firstOrNull()
     }
 
+    /** Reports the limit once per drag gesture, not once per cell crossed. */
     private fun reportDragLimit() {
         if (dragLimitReported) return
         dragLimitReported = true

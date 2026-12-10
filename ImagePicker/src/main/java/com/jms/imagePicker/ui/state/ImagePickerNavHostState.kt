@@ -1,5 +1,6 @@
 package com.jms.imagePicker.ui.state
 
+import android.content.Context
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -10,9 +11,6 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.jms.imagePicker.Constants
-import android.content.Context
-import com.jms.imagePicker.edit.AspectRatio
-import com.jms.imagePicker.edit.CropRect
 import com.jms.imagePicker.edit.ExportOptions
 import com.jms.imagePicker.edit.MediaEdit
 import com.jms.imagePicker.edit.MediaExporter
@@ -132,7 +130,7 @@ class ImagePickerNavHostState(
                     filter.maxVideoDurationMillis,
                     it.albumOptions.allAlbumName,
                     it.albumOptions.sort.name,
-                    ArrayList(it.edits.map { (uri, edit) -> saveEdit(uri, edit) }),
+                    ArrayList(it.edits.map { (uri, edit) -> arrayListOf(uri, saveEdit(edit)) }),
                 )
             },
             restore = {
@@ -150,22 +148,11 @@ class ImagePickerNavHostState(
                         allAlbumName = it[6] as String,
                         sort = AlbumSort.valueOf(it[7] as String),
                     ),
-                    initialEdits = (it[8] as List<List<Any>>).associate(::restoreEdit),
+                    initialEdits = (it[8] as List<List<Any>>).associate { (uri, edit) ->
+                        uri as Uri to restoreEdit(edit as List<Any>)
+                    },
                 )
             }
         )
     }
 }
-
-internal fun saveEdit(uri: Uri, edit: MediaEdit): ArrayList<Any> = arrayListOf(
-    uri, edit.rotation, edit.flipHorizontal,
-    edit.crop.left, edit.crop.top, edit.crop.right, edit.crop.bottom,
-    edit.aspectRatio.width, edit.aspectRatio.height,
-)
-
-internal fun restoreEdit(saved: List<Any>): Pair<Uri, MediaEdit> = saved[0] as Uri to MediaEdit(
-    rotation = saved[1] as Int,
-    flipHorizontal = saved[2] as Boolean,
-    crop = CropRect(saved[3] as Float, saved[4] as Float, saved[5] as Float, saved[6] as Float),
-    aspectRatio = AspectRatio(saved[7] as Int, saved[8] as Int),
-)

@@ -4,6 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.Matrix
 import kotlin.math.roundToInt
 
+/** Width over height. */
+internal val Bitmap.aspect: Float get() = width.toFloat() / height
+
 /** The bitmap flipped, then turned, as [orientation] says. */
 internal fun Bitmap.transformed(orientation: Orientation): Bitmap {
     if (orientation == Orientation.Identity) return this

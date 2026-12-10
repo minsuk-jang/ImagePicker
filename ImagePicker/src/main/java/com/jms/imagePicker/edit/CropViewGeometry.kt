@@ -3,6 +3,7 @@ package com.jms.imagePicker.edit
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -113,3 +114,32 @@ internal fun lerp(start: Rect, stop: Rect, fraction: Float) = Rect(
     start.right + (stop.right - start.right) * fraction,
     start.bottom + (stop.bottom - start.bottom) * fraction,
 )
+
+/**
+ * The handle of [frame] at [point], within [slop] of it: corners first, then edges, which
+ * do not resize while the ratio is [locked].
+ */
+internal fun hitHandle(point: Offset, frame: Rect, slop: Float, locked: Boolean): CropHandle? {
+    val nearLeft = abs(point.x - frame.left) <= slop
+    val nearRight = abs(point.x - frame.right) <= slop
+    val nearTop = abs(point.y - frame.top) <= slop
+    val nearBottom = abs(point.y - frame.bottom) <= slop
+    val withinX = point.x in (frame.left - slop)..(frame.right + slop)
+    val withinY = point.y in (frame.top - slop)..(frame.bottom + slop)
+
+    val corner = when {
+        nearLeft && nearTop -> CropHandle.TopLeft
+        nearRight && nearTop -> CropHandle.TopRight
+        nearRight && nearBottom -> CropHandle.BottomRight
+        nearLeft && nearBottom -> CropHandle.BottomLeft
+        else -> null
+    }
+    if (corner != null || locked) return corner
+    return when {
+        nearLeft && withinY -> CropHandle.Left
+        nearRight && withinY -> CropHandle.Right
+        nearTop && withinX -> CropHandle.Top
+        nearBottom && withinX -> CropHandle.Bottom
+        else -> null
+    }
+}

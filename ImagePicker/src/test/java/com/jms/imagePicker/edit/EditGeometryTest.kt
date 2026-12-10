@@ -142,20 +142,51 @@ class ExactSizeTest {
 class StartingEditTest {
     @Test
     fun `free start is the untouched image`() {
-        assertEquals(MediaEdit(), startingEdit(null, AspectRatio.Free, 1.5f))
+        assertEquals(MediaEdit(), startingEdit(AspectRatio.Free, 1.5f))
     }
 
     @Test
     fun `initial ratio crops the whole image, centered`() {
         // A 2:1 image cropped square keeps its middle half.
-        val edit = startingEdit(null, AspectRatio.Square, 2f)
+        val edit = startingEdit(AspectRatio.Square, 2f)
         assertEquals(AspectRatio.Square, edit.aspectRatio)
         assertEquals(CropRect(0.25f, 0f, 0.75f, 1f), edit.crop)
     }
 
     @Test
-    fun `a saved edit wins over the initial ratio`() {
-        val saved = MediaEdit(rotation = 90, crop = CropRect(0.1f, 0.1f, 0.4f, 0.9f))
-        assertEquals(saved, startingEdit(saved, AspectRatio.Square, 2f))
+    fun `freeing the ratio keeps the crop and the rest of the edit`() {
+        val locked = MediaEdit(rotation = 90, aspectRatio = AspectRatio.Square, crop = CropRect(0.1f, 0.2f, 0.5f, 0.6f))
+        assertEquals(locked.copy(aspectRatio = AspectRatio.Free), locked.withAspectRatio(AspectRatio.Free, 2f))
+    }
+
+    @Test
+    fun `an edit survives saving`() {
+        val edit = MediaEdit(270, true, CropRect(0.1f, 0.2f, 0.7f, 0.9f), AspectRatio(4, 3))
+        assertEquals(edit, com.jms.imagePicker.ui.state.restoreEdit(com.jms.imagePicker.ui.state.saveEdit(edit)))
+    }
+}
+
+class HitHandleTest {
+    private val frame = androidx.compose.ui.geometry.Rect(100f, 100f, 500f, 400f)
+    private fun hit(x: Float, y: Float, locked: Boolean = false) =
+        hitHandle(androidx.compose.ui.geometry.Offset(x, y), frame, slop = 20f, locked = locked)
+
+    @Test
+    fun `corners win over edges`() {
+        assertEquals(CropHandle.TopLeft, hit(110f, 95f))
+        assertEquals(CropHandle.BottomRight, hit(505f, 390f))
+    }
+
+    @Test
+    fun `edges resize only while the ratio is free`() {
+        assertEquals(CropHandle.Left, hit(95f, 250f))
+        assertEquals(CropHandle.Bottom, hit(300f, 410f))
+        assertEquals(null, hit(95f, 250f, locked = true))
+    }
+
+    @Test
+    fun `the inside and far outside hit nothing`() {
+        assertEquals(null, hit(300f, 250f))
+        assertEquals(null, hit(50f, 250f))
     }
 }
