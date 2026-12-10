@@ -136,6 +136,7 @@ private fun PreviewContent(
                 } else {
                     MediaFullImage(
                         mediaContent = it,
+                        onAspectRatio = { aspect -> zoomState.contentAspect = aspect },
                         modifier = Modifier
                             .matchParentSize()
                             .align(Alignment.Center),

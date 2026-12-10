@@ -401,7 +401,7 @@ Renders the full-screen swipeable preview. The scope provides:
 | Parameter      | Description |
 |----------------|-------------|
 | `imageContent` | Draws each page's media. `null` (default) decodes it with platform APIs. |
-| `zoomEnabled`  | Pinch to zoom, drag to pan and double tap to zoom (default `true`). Paging pauses while a page is zoomed in. |
+| `zoomEnabled`  | Pinch to zoom, drag to pan and double tap to zoom (default `true`). Panning stops at the picture's edges. Paging pauses while a page is zoomed in. |
 
 > **Note:** `PreviewScreen` must be explicitly declared inside `ImagePickerNavHost`.  
 > Omitting it while calling `onNavigateToPreviewScreen()` from a cell will cause a runtime crash.
@@ -414,8 +414,12 @@ Crops, rotates and flips an image. Open it with `onNavigateToEditScreen(mediaCon
 `previewTopBar` (`ImagePickerPreviewScope`) or `PreviewScreen` (`PreviewScreenScope`). Declare it in
 the graph like `PreviewScreen`.
 
-The editor draws the image with a crop frame: drag a corner or an edge to resize it, or inside to move
-it. With a locked ratio only the corners resize. The original is never changed: the edit is stored
+The editor shows the image under a crop frame:
+
+- **Pinch** to zoom the image and **drag** to move it: the frame stays, so what it covers changes.
+  The image always covers the frame.
+- **Drag a corner or an edge** to resize the frame (only corners with a locked ratio). When you let go,
+  the frame and the image grow back together to fill the screen, keeping the crop. The original is never changed: the edit is stored
 with the selection (and survives process death), shown in thumbnails and the preview, and written to a
 file by [`export`](#export). Finishing an edit selects the media.
 

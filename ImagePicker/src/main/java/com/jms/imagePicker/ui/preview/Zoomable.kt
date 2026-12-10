@@ -37,6 +37,12 @@ internal class ZoomState(
         private set
     var size = IntSize.Zero
 
+    /**
+     * Width over height of what is drawn fitted in the page, if known. Panning then stops at the
+     * picture's edges rather than the page's, so no letterbox comes into view.
+     */
+    var contentAspect: Float? = null
+
     val isZoomed: Boolean get() = scale > 1f
 
     /** Zooms by [zoom] about [centroid] (in page coordinates), then moves by [pan]. */
@@ -64,12 +70,8 @@ internal class ZoomState(
 
     private val center get() = Offset(size.width / 2f, size.height / 2f)
 
-    /** Keeps the zoomed content covering the page: no empty space past its edges. */
-    private fun clamp(offset: Offset, scale: Float): Offset {
-        val maxX = size.width * (scale - 1f) / 2f
-        val maxY = size.height * (scale - 1f) / 2f
-        return Offset(offset.x.coerceIn(-maxX, maxX), offset.y.coerceIn(-maxY, maxY))
-    }
+    private fun clamp(offset: Offset, scale: Float): Offset =
+        clampZoomOffset(offset, scale, size.width.toFloat(), size.height.toFloat(), contentAspect)
 }
 
 @Composable
@@ -119,3 +121,26 @@ private fun Modifier.zoomDoubleTap(state: ZoomState): Modifier = this.then(
         }
     }
 )
+
+/**
+ * The pan [offset] limited so the zoomed picture keeps covering the page where it is larger
+ * than the page, and stays centered where it is not. The picture is fitted in the page at
+ * [contentAspect] (width over height), or fills it when that is unknown.
+ */
+internal fun clampZoomOffset(
+    offset: Offset,
+    scale: Float,
+    pageWidth: Float,
+    pageHeight: Float,
+    contentAspect: Float?,
+): Offset {
+    var contentW = pageWidth
+    var contentH = pageHeight
+    if (contentAspect != null && pageWidth > 0f && pageHeight > 0f) {
+        if (pageWidth / pageHeight > contentAspect) contentW = pageHeight * contentAspect
+        else contentH = pageWidth / contentAspect
+    }
+    val maxX = ((contentW * scale - pageWidth) / 2f).coerceAtLeast(0f)
+    val maxY = ((contentH * scale - pageHeight) / 2f).coerceAtLeast(0f)
+    return Offset(offset.x.coerceIn(-maxX, maxX), offset.y.coerceIn(-maxY, maxY))
+}

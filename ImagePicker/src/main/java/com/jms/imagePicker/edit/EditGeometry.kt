@@ -102,8 +102,14 @@ internal enum class CropHandle(val left: Boolean, val top: Boolean, val right: B
  *
  * @param ratio The crop's width over its height in these fractions, or null if free. For an
  * image [imageAspect] wide per unit of height, a pixel ratio r is r / imageAspect here.
+ * @param limits Where the crop's edges may go: the whole image, or the part of it on screen.
  */
-internal data class CropBounds(val minWidth: Float, val minHeight: Float, val ratio: Float?)
+internal data class CropBounds(
+    val minWidth: Float,
+    val minHeight: Float,
+    val ratio: Float?,
+    val limits: CropRect = CropRect.Full,
+)
 
 internal fun normalizedRatio(aspectRatio: AspectRatio, imageAspect: Float): Float? =
     aspectRatio.value?.let { it / imageAspect }
@@ -136,10 +142,11 @@ internal fun CropRect.resized(handle: CropHandle, dx: Float, dy: Float, bounds: 
         var t = top
         var r = right
         var b = bottom
-        if (handle.left) l = (left + dx).coerceIn(0f, right - bounds.minWidth)
-        if (handle.right) r = (right + dx).coerceIn(left + bounds.minWidth, 1f)
-        if (handle.top) t = (top + dy).coerceIn(0f, bottom - bounds.minHeight)
-        if (handle.bottom) b = (bottom + dy).coerceIn(top + bounds.minHeight, 1f)
+        val lim = bounds.limits
+        if (handle.left) l = (left + dx).coerceIn(min(lim.left, left), max(left, right - bounds.minWidth))
+        if (handle.right) r = (right + dx).coerceIn(min(right, left + bounds.minWidth), max(lim.right, right))
+        if (handle.top) t = (top + dy).coerceIn(min(lim.top, top), max(top, bottom - bounds.minHeight))
+        if (handle.bottom) b = (bottom + dy).coerceIn(min(bottom, top + bounds.minHeight), max(lim.bottom, bottom))
         return CropRect(l, t, r, b)
     }
     if (!handle.isCorner) return this
@@ -149,8 +156,9 @@ internal fun CropRect.resized(handle: CropHandle, dx: Float, dy: Float, bounds: 
     val anchorY = if (handle.top) bottom else top
     val proposedW = if (handle.left) width - dx else width + dx
     val proposedH = if (handle.top) height - dy else height + dy
-    val maxW = if (handle.left) anchorX else 1f - anchorX
-    val maxH = if (handle.top) anchorY else 1f - anchorY
+    val lim = bounds.limits
+    val maxW = max(width, if (handle.left) anchorX - lim.left else lim.right - anchorX)
+    val maxH = max(height, if (handle.top) anchorY - lim.top else lim.bottom - anchorY)
     val minW = max(bounds.minWidth, bounds.minHeight * ratio)
 
     val w = max(proposedW, proposedH * ratio)
